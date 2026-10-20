@@ -1,0 +1,21 @@
+name: Inspect GSUITE source
+on:
+  push:
+    paths: [".github/workflows/inspect-source.yml"]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read packaged source
+        run: |
+          python3 - <<'PY'
+          import pathlib,re,zipfile,io,base64,json
+          wf=pathlib.Path(".github/workflows/build-windows.yml").read_text()
+          z=zipfile.ZipFile(io.BytesIO(base64.b64decode(re.search(r'source = "([^"]+)"',wf).group(1))))
+          for n in z.namelist():
+              if n.endswith((".cpp",".h",".txt",".ps1",".md")):
+                  print("GSUITE_SOURCE "+json.dumps({"path":n,"content":z.read(n).decode("utf-8")}))
+          PY
