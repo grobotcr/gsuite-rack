@@ -638,7 +638,7 @@ void MainComponent::wavesMenu()
         if (choice == 2)
         {
             safe->chooser = std::make_unique<juce::FileChooser>("Selecciona WaveShell...VST3...x64.vst3",
-                juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory).getChildFile("Common Files/VST3"), "*.vst3");
+                juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory).getChildFile("Common Files/VST3"), "*.vst3", false);
             safe->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                 | juce::FileBrowserComponent::canSelectDirectories, [safe](const juce::FileChooser& fc)
             {
