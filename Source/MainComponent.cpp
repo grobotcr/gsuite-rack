@@ -263,7 +263,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
         g.setColour(juce::Colour(index == owner.selected ? 0xff303c49 : 0xff262b32));
         g.fillRect(strip);
         g.setColour(index == owner.selected ? accent : juce::Colour(0xff788591));
-        g.fillRect(x + 2, 2, cw - 4, 4);
+        g.fillRect(x + 2.0f, 2.0f, cw - 4.0f, 4.0f);
         g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
         g.drawText(juce::String(index + 1).paddedLeft('0', 2), (int) x + 5, 10, (int) cw - 10, 23, juce::Justification::centred);
         g.setColour(juce::Colours::white); g.setFont(12.0f);
@@ -303,7 +303,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
         g.drawText(juce::String(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), 1) + " dB",
             (int) x + 3, height - 51, (int) cw - 6, 18, juce::Justification::centred);
         g.setColour(r.mute.load() ? danger : juce::Colour(0xff39424d));
-        g.fillRect(x + 7, (float) height - 29, cw - 14, 22);
+        g.fillRect(x + 7.0f, (float) height - 29.0f, cw - 14.0f, 22.0f);
         g.setColour(juce::Colours::white);
         g.drawText(r.mute.load() ? "MUTE" : "ON", (int) x + 7, height - 29, (int) cw - 14, 22, juce::Justification::centred);
     }
