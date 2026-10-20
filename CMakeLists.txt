@@ -23,7 +23,12 @@ include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
   GIT_TAG 8.0.12 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/Assets/decode_icon.py"
+  COMMAND_ERROR_IS_FATAL ANY)
 juce_add_gui_app(GSuiteRack PRODUCT_NAME "GSUITE RACK"
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Assets/GSuiteRack.png"
+  ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Assets/GSuiteRack.png"
   COMPANY_NAME "GSUITE" BUNDLE_ID "org.gsuite.rack"
   MICROPHONE_PERMISSION_ENABLED TRUE
   MICROPHONE_PERMISSION_TEXT "GSUITE RACK necesita recibir audio de tu consola o interfaz."

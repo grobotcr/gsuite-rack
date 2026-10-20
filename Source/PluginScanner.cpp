@@ -28,7 +28,8 @@ bool IsolatedPluginScanner::findPluginTypesFor(juce::AudioPluginFormat& format,
     const double deadline = juce::Time::getMillisecondCounterHiRes() + 300000.0;
     while (worker.isRunning())
     {
-        if (shouldExit() || juce::Time::getMillisecondCounterHiRes() > deadline)
+        const auto* current = juce::Thread::getCurrentThread();
+        if (shouldExit() || (current && current->threadShouldExit()) || juce::Time::getMillisecondCounterHiRes() > deadline)
         {
             gsuite::log("SCAN cancelled/timeout: " + path);
             worker.kill(); worker.waitForProcessToFinish(1000);

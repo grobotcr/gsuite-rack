@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.h"
+#include "WaveShellScan.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class MainComponent final : public juce::Component, private juce::Timer,
@@ -44,6 +45,7 @@ private:
         bankA { "01 - 16" }, bankB { "17 - 32" }, diagnostics { "Diagnostico" },
         wavesHelp { "Waves / CLA" };
     juce::ToggleButton safeEditors { "Editor seguro" };
+    std::unique_ptr<WaveShellScan> wavesScan;
     bool overviewMode = true;
     int bank = 0;
     juce::LookAndFeel_V4 theme;
@@ -78,6 +80,8 @@ private:
     void openEditor(int slot, bool forceGeneric = false);
     void setOverview(bool);
     void explainWaves();
+    void wavesMenu();
+    void startWavesScan(const juce::StringArray& paths = {});
     void session(bool saving);
     void message(const juce::String&);
     void closeEditors() { editors.clear(); gsuite::editorMarker().deleteFile(); }

@@ -22,7 +22,7 @@ distintos plugins. Activa las licencias con Waves Central.
 Si un escaneo anterior fallo, reintenta los archivos excluidos desde Opciones
 en Escanear VST3. Cada shell tiene hasta cinco minutos para terminar.
 Selecciona la variante Mono/Stereo compatible con el rack.
-El boton Waves / CLA muestra estas instrucciones dentro de la app.
+En Waves / CLA elige Buscar todos los WaveShell instalados. Esta busqueda fuerza\nla lectura incluso si una busqueda anterior habia excluido un shell.\nEl resultado muestra cuantos efectos devolvio cada WaveShell y cuantos\nnombres CLA se detectaron. Tambien puedes seleccionar un WaveShell VST3\nen otra ubicacion. Se guarda waves-ultimo-escaneo.txt en Diagnostico.
 
 ## Audio
 Para probar con el PC, selecciona Windows Audio/WASAPI en Dispositivo.

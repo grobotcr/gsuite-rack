@@ -61,7 +61,7 @@ MainComponent::MainComponent()
     bankA.onClick = [this] { bank = 0; overview.repaint(); };
     bankB.onClick = [this] { bank = 1; overview.repaint(); };
     diagnostics.onClick = [] { gsuite::diagnosticsFolder().startAsProcess(); };
-    wavesHelp.onClick = [this] { explainWaves(); };
+    wavesHelp.onClick = [this] { wavesMenu(); };
     stop.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff843a47));
     live.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff205d51));
     for (auto* label : { &title, &subtitle, &rackTitle, &routingTitle, &inputLabel,
@@ -157,7 +157,7 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
-    stopTimer(); engine.disarm();
+    stopTimer(); engine.disarm(); wavesScan.reset();
     if (devicePanel) delete devicePanel.getComponent();
     if (pluginPanel) delete pluginPanel.getComponent();
     closeEditors(); setLookAndFeel(nullptr);
@@ -276,9 +276,9 @@ void MainComponent::Overview::paint(juce::Graphics& g)
         {
             const auto& s = r.slots[(size_t) slot];
             const int sy = 96 + juce::roundToInt(slot * slotHeight);
-            g.setColour(juce::Colour(s.plugin ? (s.bypass.load() ? 0xff514739 : 0xff414b58) : 0xff1a1e24));
+            g.setColour(juce::Colour(s.plugin ? (s.bypass.load() ? 0xff514739 : 0xff249bc6) : 0xff1a1e24));
             g.fillRect(x + 6, (float) sy, cw - 12, slotHeight - 5);
-            g.setColour(s.plugin ? juce::Colours::white : juce::Colour(0xff66717f));
+            g.setColour(s.plugin ? juce::Colour(0xff071c26) : juce::Colour(0xff66717f));
             g.setFont(11.0f);
             g.drawFittedText(s.plugin ? s.description.name : "+", (int) x + 7, sy + 3,
                 (int) cw - 14, (int) slotHeight - 10, juce::Justification::centred, 2);
@@ -302,7 +302,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
             (int) x + 4, height - 72, (int) cw - 8, 19, juce::Justification::centred);
         g.drawText(juce::String(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), 1) + " dB",
             (int) x + 3, height - 51, (int) cw - 6, 18, juce::Justification::centred);
-        g.setColour(r.mute.load() ? danger : juce::Colour(0xff39424d));
+        g.setColour(r.mute.load() ? danger : juce::Colour(0xff255f41));
         g.fillRect(x + 7.0f, (float) height - 29.0f, cw - 14.0f, 22.0f);
         g.setColour(juce::Colours::white);
         g.drawText(r.mute.load() ? "MUTE" : "ON", (int) x + 7, height - 29, (int) cw - 14, 22, juce::Justification::centred);
@@ -397,6 +397,17 @@ void MainComponent::timerCallback()
     const auto signature = d ? d->getName() + d->getInputChannelNames().joinIntoString("|")
                                 + "/" + d->getOutputChannelNames().joinIntoString("|") : "none";
     if (signature != deviceSignature) { engine.disarm(); deviceSignature = signature; updatePorts(); }
+    if (wavesScan && !wavesScan->isThreadRunning())
+    {
+        for (const auto& desc : wavesScan->descriptions)
+        {
+            engine.knownPlugins.removeFromBlacklist(desc.fileOrIdentifier);
+            engine.knownPlugins.addType(desc);
+        }
+        const auto report = wavesScan->report;
+        wavesScan.reset(); wavesHelp.setButtonText("Waves / CLA"); refresh();
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Resultado Waves / WaveShell", report);
+    }
     overview.repaint();
     const bool active = engine.isArmed();
     live.setButtonText(active ? "AUDIO ACTIVO" : "ACTIVAR AUDIO");
@@ -418,7 +429,8 @@ void MainComponent::timerCallback()
         + juce::String((int) engine.droppedBlocks.load()) + " | SUMA " + db(engine.outputPeak.load())
         + " dBFS" + (engine.outputClipped.load() ? " CLIP" : ""), juce::dontSendNotification);
     // Configuration operations are deliberately unavailable while a scanner/device panel is open.
-    live.setEnabled(pluginPanel == nullptr && devicePanel == nullptr);
+    live.setEnabled(pluginPanel == nullptr && devicePanel == nullptr && wavesScan == nullptr);
+    plugins.setEnabled(wavesScan == nullptr); wavesHelp.setEnabled(wavesScan == nullptr);
 }
 
 void MainComponent::showAudio()
@@ -454,6 +466,7 @@ void MainComponent::showAudio()
 void MainComponent::showPlugins()
 {
     engine.disarm();
+    if (wavesScan) { message("Espera a que termine la busqueda de Waves."); return; }
     if (pluginPanel) { pluginPanel->toFront(true); return; }
     auto* list = new juce::PluginListComponent(engine.formats, engine.knownPlugins,
         engine.dataFolder().getChildFile("scan-dead-man.txt"), nullptr, false);
@@ -565,6 +578,12 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     auto scanned = juce::XmlDocument::parse(result);
     request.deleteFile(); result.deleteFile();
     if (!scanned || scanned->getNumChildElements() < 1) return 23;
+    {
+        juce::StringArray paths; paths.add(pluginFile.getFullPathName());
+        WaveShellScan scanner(paths);
+        scanner.startThread();
+        if (!scanner.waitForThreadToExit(60000) || scanner.descriptions.size() != (size_t) descriptions.size()) return 31;
+    }
     if (engine.loadPlugin(0, 0, *descriptions[0]).isNotEmpty()) return 24;
     auto* p = engine.racks[0]->slots[0].plugin.get();
     // Supply actual transport data to time-dependent plugins even with no device attached.
@@ -591,4 +610,44 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (!output.openedOk() || !juce::PNGImageFormat().writeImageToStream(snapshot, output)) return 30;
     gsuite::log("UI TEST passed: scan/load/native+generic editors 24 cycles/process/session/snapshot");
     return 0;
+}
+
+void MainComponent::startWavesScan(const juce::StringArray& paths)
+{
+    if (wavesScan) return;
+    if (pluginPanel) { message("Cierra primero la ventana Escanear VST3."); return; }
+    engine.disarm();
+    wavesScan = std::make_unique<WaveShellScan>(paths);
+    wavesHelp.setButtonText("Buscando...");
+    live.setEnabled(false); plugins.setEnabled(false); wavesHelp.setEnabled(false);
+    wavesScan->startThread();
+}
+
+void MainComponent::wavesMenu()
+{
+    juce::PopupMenu menu;
+    menu.addItem(1, "Buscar todos los WaveShell instalados");
+    menu.addItem(2, "Seleccionar un WaveShell VST3...");
+    menu.addItem(3, "Instrucciones Waves / CLA");
+    juce::Component::SafePointer<MainComponent> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(wavesHelp), [safe](int choice)
+    {
+        if (!safe) return;
+        if (choice == 1) safe->startWavesScan();
+        if (choice == 3) safe->explainWaves();
+        if (choice == 2)
+        {
+            safe->chooser = std::make_unique<juce::FileChooser>("Selecciona WaveShell...VST3...x64.vst3",
+                juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory).getChildFile("Common Files/VST3"), "*.vst3");
+            safe->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                | juce::FileBrowserComponent::canSelectDirectories, [safe](const juce::FileChooser& fc)
+            {
+                if (!safe || fc.getResult() == juce::File()) return;
+                const auto file = fc.getResult();
+                if (!file.hasFileExtension(".vst3") || !file.getFileName().startsWithIgnoreCase("WaveShell"))
+                { safe->message("Selecciona el archivo WaveShell...VST3...x64.vst3, no la carpeta Plug-Ins V15 ni un .bundle."); return; }
+                juce::StringArray paths; paths.add(file.getFullPathName()); safe->startWavesScan(paths);
+            });
+        }
+    });
 }
