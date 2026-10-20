@@ -1,0 +1,136 @@
+# GSUITE RACK — Mac Alpha 0.2
+
+Proyecto nativo de un host VST3 para audio en vivo. Este paquete contiene el
+código fuente y el proceso de compilación; **no contiene una aplicación .app ya
+compilada**. No ha sido ejecutado ni probado con hardware de audio en macOS.
+
+## Funciones escritas
+
+- 32 racks, cada uno mono o estéreo, con 8 efectos VST3 en serie.
+- Escaneo VST3 en un proceso separado por candidato, incluyendo Waves/WaveShell,
+  con tiempo límite y cancelación. Su funcionamiento en macOS sigue pendiente
+  de probar.
+- Ventanas originales de plugins o editor genérico cuando no hay interfaz.
+- Selección independiente de entradas y salidas físicas por rack.
+- Medidores por rack, ganancia con suavizado, mute y bypass por rack/plugin.
+- Medidor de la suma de salidas y aviso de CLIP que permanece hasta borrarlo.
+- Reordenar plugins con las flechas arriba/abajo sin volver a cargarlos.
+- Sesiones .gsrack con ruteo, nombres, ganancia, bypass y estado binario VST3;
+  admite también las primeras sesiones .gasrack del nombre anterior.
+- Carga de sesión por etapas: si falla un plugin, conserva la sesión anterior.
+- Inicio silenciado; cambiar dispositivo, rutas o cargar/guardar sesiones
+  desactiva la salida. Hay que volver a pulsar ACTIVAR AUDIO.
+- Indicador de carga del callback, bloques omitidos y latencia declarada.
+
+La implementación admite efectos con entrada y salida mono o estéreo.
+"VST3 de cualquier fabricante" no significa compatibilidad garantizada con
+todos los plugins. Los plugins deben ser versiones para macOS, estar instalados
+y activados y admitir el formato de canales elegido. Los .vst3 para Windows no
+se pueden cargar en Mac. Un proceso arm64 requiere plugins arm64; para plugins
+solo Intel se debe ejecutar la aplicación universal mediante Rosetta si está
+disponible en ese Mac. No hay puente interno entre arquitecturas.
+
+## Compilar en un Mac
+
+Necesitas herramientas de línea de comandos de Apple, Git, CMake 3.22 o posterior
+y conexión a Internet para descargar JUCE. La configuración apunta a macOS 11
+o posterior y produce un binario universal arm64/x86_64. Es un objetivo de
+compilación, no una matriz de sistemas ya verificada.
+
+1. Descomprime el paquete en el Mac.
+2. Instala las herramientas de Apple si faltan: `xcode-select --install`.
+3. Instala CMake desde https://cmake.org/download/ o con Homebrew si ya lo usas:
+   `brew install cmake`.
+4. Abre Terminal. Escribe `cd `, arrastra la carpeta del proyecto a Terminal y
+   pulsa Enter.
+5. Ejecuta `bash Compilar-Mac.command`.
+
+Si compila y pasan las pruebas, Finder mostrará `GSUITE RACK.app` dentro de
+`build-mac/GSuiteRack_artefacts/Release/`. El ZIP de la app se crea en `dist/`.
+El script firma localmente de forma ad-hoc; no genera un instalador notarizado.
+Un fallo de compilación debe corregirse antes de continuar con pruebas de audio.
+
+También se incluye un workflow de GitHub Actions para compilar y guardar el
+paquete en un runner Mac. Está preparado pero no ha sido ejecutado. Para usarlo,
+el contenido de esta carpeta debe estar en la raíz de un repositorio GitHub.
+No se ha creado ni publicado un repositorio automáticamente.
+
+## Primera prueba con tus consolas
+
+X32 Rack, XR18, WING y Soundcraft Ui24R se usarán como dispositivos de audio
+cuando su conexión/interfaz aparezca en macOS. La app no controla los previos,
+faders ni escenas de la consola. No configura automáticamente envíos/retornos,
+tarjetas de expansión ni redes de audio.
+
+1. Conecta una consola al Mac por su interfaz de audio y confirma que aparece
+   en Configuración de Audio MIDI. El puerto de control/red de una consola no
+   equivale automáticamente a una interfaz de audio.
+2. Abre GSUITE RACK y acepta el permiso de micrófono de macOS cuando aparezca.
+3. En **Dispositivo**, selecciona la consola y activa las entradas y salidas que
+   vas a usar. Para empezar puedes probar 48 kHz y 128 o 256 muestras, según lo
+   que soporte el dispositivo; ajusta después con mediciones reales.
+4. Cierra ese panel. En un rack asigna una entrada y una salida. Para estéreo,
+   selecciona Estéreo antes de cargar plugins y asigna L y R por separado.
+5. En la consola, configura el envío al ordenador y el retorno correspondiente.
+   El retorno procesado no debe volver a alimentar su propio envío. Empieza
+   con el retorno bajo y los altavoces silenciados mientras revisas las rutas.
+6. Pulsa **Escanear VST3**, después **Opciones / Buscar VST3** y escanea las
+   carpetas instaladas. Habitualmente están en `/Library/Audio/Plug-Ins/VST3`
+   y `~/Library/Audio/Plug-Ins/VST3`. Cierra el panel al terminar.
+7. Carga un efecto en el primer espacio, abre su ventana y pulsa
+   **ACTIVAR AUDIO**. Prueba primero un solo canal.
+8. Guarda una sesión .gsrack. Al abrirla, revisa el dispositivo y los números
+   de puerto antes de activar audio: esos números pueden significar cosas
+   distintas en otra consola.
+
+Los racks asignados a la misma salida se suman. El indicador **SUMA** muestra
+el mayor pico de las salidas combinadas. **CLIP** queda encendido al llegar a
+0 dBFS; usa **Borrar CLIP** para reiniciarlo. Es un aviso, no un limitador.
+SILENCIAR TODO silencia las salidas de esta app; no sustituye un mute físico
+de la consola.
+
+## Límites actuales
+
+- Alpha sin aplicación compilada/enlazada ni pruebas de audio, carga o latencia.
+  Las pruebas C++ de ruteo sí se ejecutaron en Linux y los cuatro archivos C++
+  del host pasaron comprobación de sintaxis contra JUCE 8.0.6; véase VERIFICACION.md.
+- No promete la estabilidad ni todas las funciones de SuperRack Performer.
+- El escaneo se implementa en procesos auxiliares. La ejecución de los plugins
+  cargados sigue dentro del proceso del host: un plugin que falle durante el
+  procesamiento puede cerrar la app. No hay redundancia ni recuperación de audio
+  automática. No se ha probado todavía el aislamiento del escaneo en macOS.
+- Sin compensación de latencia entre racks, sidechain externo, instrumentos,
+  MIDI, sincronización de tempo del host, buses surround, snapshots instantáneos
+  ni redundancia.
+- El bypass no compensa latencia y puede producir cambios audibles; no es un
+  bypass físico ni una conmutación garantizada sin clics.
+- Cambios de estructura, orden de plugins y sesiones silencian el audio. Los parámetros dentro
+  del editor del plugin se pueden ajustar durante el procesamiento.
+- El indicador de latencia usa valores declarados, no una medición del trayecto
+  consola → Mac → consola. No incluye todas las conversiones o transportes.
+- La capacidad de 32 racks no garantiza que el Mac pueda ejecutar 256 plugins.
+- No incluye plugins comerciales ni sus licencias.
+- La versión de Windows queda pendiente; el enfoque actual es macOS/Core Audio.
+
+## Verificación pendiente en Mac
+
+Compilar universal, ejecutar CTest, abrir la app, comprobar permiso de micrófono,
+probar audio sin plugins, escanear Waves y al menos otro fabricante, abrir sus
+editores, guardar/recuperar parámetros, probar mono/estéreo, puertos inactivos,
+desconexión de consola, cambio de frecuencia/buffer, sesiones con plugins
+ausentes y una sesión larga con la carga real. Medir latencia de ida y vuelta
+y respuesta ante sobrecarga antes de considerar uso en un servicio.
+
+## Dependencias y licencia
+
+JUCE se descarga del repositorio oficial en la etiqueta 8.0.6. Esa dependencia
+conserva sus propias licencias; revisa las condiciones de JUCE y VST3 antes de
+distribuir la app. El código propio de este paquete se publica bajo MIT, según
+LICENSE. Este proyecto es independiente de Waves y de los fabricantes de
+consolas. No es SuperRack Performer ni un producto oficial de esas marcas.
+
+Documentación de referencia:
+
+- https://docs.juce.com/master/classjuce_1_1AudioIODeviceCallback.html
+- https://docs.juce.com/master/classjuce_1_1PluginListComponent.html
+- https://github.com/juce-framework/JUCE/tree/8.0.6

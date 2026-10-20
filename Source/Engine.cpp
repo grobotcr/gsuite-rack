@@ -1,0 +1,354 @@
+#include "Engine.h"
+#include "PluginScanner.h"
+
+RackEngine::RackEngine()
+{
+    formats.addFormat(std::make_unique<juce::VST3PluginFormat>());
+    knownPlugins.setCustomScanner(std::make_unique<IsolatedPluginScanner>());
+    for (int i = 0; i < rackCount; ++i)
+    {
+        racks[(size_t) i] = std::make_unique<Rack>();
+        racks[(size_t) i]->name = "Rack " + juce::String(i + 1).paddedLeft('0', 2);
+        racks[(size_t) i]->buffer.setSize(2, capacity);
+    }
+    midi.ensureSize(65536);
+    if (auto xml = juce::XmlDocument::parse(dataFolder().getChildFile("plugins.xml")))
+        knownPlugins.recreateFromXml(*xml);
+    knownPlugins.addChangeListener(this);
+}
+
+RackEngine::~RackEngine()
+{
+    disarm();
+    knownPlugins.removeChangeListener(this);
+    deviceManager.removeAudioCallback(this);
+    deviceManager.closeAudioDevice();
+    if (auto xml = knownPlugins.createXml())
+        xml->writeTo(dataFolder().getChildFile("plugins.xml"));
+}
+
+void RackEngine::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    if (auto xml = knownPlugins.createXml())
+    {
+        juce::TemporaryFile temp(dataFolder().getChildFile("plugins.xml"));
+        if (xml->writeTo(temp.getFile())) temp.overwriteTargetFileWithTemporary();
+    }
+}
+
+juce::File RackEngine::dataFolder() const
+{
+    auto f = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                 .getChildFile("GSUITE RACK");
+    f.createDirectory();
+    return f;
+}
+
+juce::String RackEngine::initialise()
+{
+    // Never restore a previous device or enable outputs automatically.
+    auto result = deviceManager.initialise(0, 0, nullptr, false);
+    deviceManager.addAudioCallback(this);
+    return result;
+}
+
+juce::String RackEngine::configure(juce::AudioPluginInstance& plugin, int channels)
+{
+    plugin.setPlayHead(&playHead);
+    if (plugin.getTotalNumInputChannels() == 0 || plugin.getTotalNumOutputChannels() == 0)
+        return "Este rack admite efectos de audio, no instrumentos ni plugins solo MIDI.";
+    auto layout = plugin.getBusesLayout();
+    const auto set = channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
+    for (int i = 0; i < layout.inputBuses.size(); ++i)
+        layout.inputBuses.getReference(i) = i == 0 ? set : juce::AudioChannelSet::disabled();
+    for (int i = 0; i < layout.outputBuses.size(); ++i)
+        layout.outputBuses.getReference(i) = i == 0 ? set : juce::AudioChannelSet::disabled();
+    if (!plugin.setBusesLayout(layout))
+        return "El plugin no admite el formato " + juce::String(channels == 1 ? "mono" : "estereo")
+               + " sin buses auxiliares. Cambia el formato del rack.";
+    plugin.setRateAndBufferSizeDetails(sampleRate.load(), blockSize.load());
+    plugin.prepareToPlay(sampleRate.load(), blockSize.load());
+    return {};
+}
+
+void RackEngine::prepare(Rack& r)
+{
+    r.buffer.setSize(r.channels, capacity);
+    r.smoothedGain.reset(sampleRate.load(), 0.02);
+    r.smoothedGain.setCurrentAndTargetValue(r.gain.load());
+    for (auto& s : r.slots)
+        if (s.plugin)
+        {
+            s.plugin->releaseResources();
+            s.plugin->setRateAndBufferSizeDetails(sampleRate.load(), blockSize.load());
+            s.plugin->prepareToPlay(sampleRate.load(), blockSize.load());
+        }
+}
+
+void RackEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
+{
+    disarm();
+    const juce::ScopedLock guard(lock);
+    sampleRate = device->getCurrentSampleRate();
+    playHead.rate = sampleRate.load();
+    blockSize = device->getCurrentBufferSizeSamples();
+    capacity = juce::jmax(1, blockSize.load());
+    inputLatency = device->getInputLatencyInSamples();
+    outputLatency = device->getOutputLatencyInSamples();
+    for (auto& r : racks) prepare(*r);
+}
+
+void RackEngine::audioDeviceStopped()
+{
+    disarm();
+    const juce::ScopedLock guard(lock);
+    for (auto& r : racks)
+        for (auto& s : r->slots)
+            if (s.plugin) s.plugin->releaseResources();
+}
+
+juce::String RackEngine::arm()
+{
+    const juce::ScopedLock guard(lock);
+    auto* device = deviceManager.getCurrentAudioDevice();
+    if (device == nullptr || !device->isOpen()) return "Selecciona primero un dispositivo de audio.";
+    bool hasRoute = false;
+    const auto ins = device->getActiveInputChannels(), outs = device->getActiveOutputChannels();
+    for (const auto& r : racks)
+        for (int c = 0; c < r->channels; ++c)
+            if (r->output[(size_t) c] >= 0)
+            {
+                if (r->input[(size_t) c] < 0 || !ins[r->input[(size_t) c]]
+                    || !outs[r->output[(size_t) c]])
+                    return "Hay una ruta desconectada o un puerto desactivado en " + r->name + ".";
+                hasRoute = true;
+            }
+    if (!hasRoute) return "Asigna al menos una entrada y una salida antes de activar audio.";
+    playHead.playing = true;
+    armed = true;
+    return {};
+}
+
+void RackEngine::audioDeviceIOCallbackWithContext(const float* const* in, int numIn,
+    float* const* out, int numOut, int n, const juce::AudioIODeviceCallbackContext&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const auto start = juce::Time::getHighResolutionTicks();
+    for (int c = 0; c < numOut; ++c)
+        if (out[c]) juce::FloatVectorOperations::clear(out[c], n);
+    outputPeak = 0.0f;
+    const juce::CriticalSection::ScopedTryLockType guard(lock);
+    if (!guard.isLocked()) { ++droppedBlocks; return; }
+    if (!armed.load())
+    {
+        for (auto& r : racks) { r->inputPeak = 0; r->outputPeak = 0; }
+        cpu = 0;
+        return;
+    }
+    if (n > capacity) { ++droppedBlocks; armed = false; return; }
+    for (auto& ptr : racks)
+    {
+        auto& r = *ptr;
+        float ip = 0, op = 0;
+        for (int c = 0; c < r.channels; ++c)
+        {
+            gsuite::copyInput(in, numIn, r.input[(size_t) c], r.buffer.getWritePointer(c), n);
+            ip = juce::jmax(ip, r.buffer.getMagnitude(c, 0, n));
+        }
+        // A lightweight non-owning view accommodates a smaller callback block.
+        juce::AudioBuffer<float> view(r.buffer.getArrayOfWritePointers(), r.channels, n);
+        int reportedLatency = 0;
+        if (!r.bypass.load())
+            for (auto& s : r.slots)
+                if (s.plugin && !s.bypass.load())
+                {
+                    const juce::CriticalSection::ScopedTryLockType pluginGuard(s.plugin->getCallbackLock());
+                    if (!pluginGuard.isLocked() || s.plugin->isSuspended())
+                    {
+                        view.clear();
+                        ++droppedBlocks;
+                        break;
+                    }
+                    midi.clear();
+                    s.plugin->processBlock(view, midi);
+                    reportedLatency += s.plugin->getLatencySamples();
+                }
+        r.latencySamples = reportedLatency;
+        r.smoothedGain.setTargetValue(r.mute.load() ? 0.0f : r.gain.load());
+        for (int i = 0; i < n; ++i)
+        {
+            const float gain = r.smoothedGain.getNextValue();
+            for (int c = 0; c < r.channels; ++c)
+            {
+                auto& value = *r.buffer.getWritePointer(c, i);
+                value = std::isfinite(value) ? value * gain : 0.0f;
+            }
+        }
+        for (int c = 0; c < r.channels; ++c)
+        {
+            op = juce::jmax(op, r.buffer.getMagnitude(c, 0, n));
+            gsuite::sumOutput(out, numOut, r.output[(size_t) c], r.buffer.getReadPointer(c), n);
+        }
+        r.inputPeak = ip; r.outputPeak = op;
+    }
+    float peak = 0.0f;
+    for (int c = 0; c < numOut; ++c)
+        if (out[c]) peak = juce::jmax(peak, gsuite::sanitizeAndPeak(out[c], n));
+    outputPeak = peak;
+    if (peak >= 1.0f) outputClipped = true;
+    const auto seconds = juce::Time::highResolutionTicksToSeconds(juce::Time::getHighResolutionTicks() - start);
+    cpu = seconds * sampleRate.load() / juce::jmax(1, n);
+    playHead.samples.fetch_add(n);
+}
+
+juce::String RackEngine::loadPlugin(int r, int s, const juce::PluginDescription& desc)
+{
+    disarm();
+    gsuite::log("LOAD begin: " + desc.name + " | " + desc.fileOrIdentifier + " | " + desc.createIdentifierString());
+    juce::String error;
+    auto instance = formats.createPluginInstance(desc, sampleRate.load(), blockSize.load(), error);
+    if (!instance) { gsuite::log("LOAD failed: " + error); return error.isNotEmpty() ? error : "No se pudo abrir el plugin."; }
+    const juce::ScopedLock guard(lock);
+    if (auto problem = configure(*instance, racks[(size_t) r]->channels); problem.isNotEmpty())
+    { gsuite::log("LOAD layout failed: " + desc.name + " | " + problem); return problem; }
+    auto& slot = racks[(size_t) r]->slots[(size_t) s];
+    slot.plugin = std::move(instance); slot.description = desc; slot.bypass = false;
+    gsuite::log("LOAD ready: " + desc.name);
+    return {};
+}
+
+void RackEngine::removePlugin(int r, int s)
+{
+    disarm();
+    const juce::ScopedLock guard(lock);
+    auto& slot = racks[(size_t) r]->slots[(size_t) s];
+    slot.plugin.reset(); slot.description = {}; slot.bypass = false;
+}
+
+void RackEngine::movePlugin(int r, int from, int to)
+{
+    if (r < 0 || r >= rackCount || from < 0 || from >= slotCount || to < 0 || to >= slotCount) return;
+    disarm();
+    const juce::ScopedLock guard(lock);
+    auto& a = racks[(size_t) r]->slots[(size_t) from];
+    auto& b = racks[(size_t) r]->slots[(size_t) to];
+    a.plugin.swap(b.plugin);
+    std::swap(a.description, b.description);
+    const bool bypass = a.bypass.load();
+    a.bypass = b.bypass.load(); b.bypass = bypass;
+}
+
+juce::String RackEngine::setChannels(int r, int channels)
+{
+    disarm();
+    const juce::ScopedLock guard(lock);
+    auto& rack = *racks[(size_t) r];
+    for (auto& s : rack.slots)
+        if (s.plugin) return "Vacía los plugins del rack antes de cambiar entre mono y estereo.";
+    rack.channels = juce::jlimit(1, 2, channels);
+    prepare(rack);
+    return {};
+}
+
+int RackEngine::latency(int r) const
+{
+    return racks[(size_t) r]->latencySamples.load();
+}
+
+juce::String RackEngine::saveSession(const juce::File& file)
+{
+    disarm();
+    const juce::ScopedLock guard(lock);
+    juce::XmlElement root("GSUITE_SESSION"); root.setAttribute("version", 1);
+    // Device configuration and armed state are intentionally not part of a session.
+    for (auto& p : racks)
+    {
+        auto* r = root.createNewChildElement("RACK");
+        r->setAttribute("name", p->name); r->setAttribute("channels", p->channels);
+        r->setAttribute("gain", (double) p->gain.load());
+        r->setAttribute("mute", p->mute.load()); r->setAttribute("bypass", p->bypass.load());
+        for (int c = 0; c < 2; ++c)
+        {
+            r->setAttribute("input" + juce::String(c), p->input[(size_t) c]);
+            r->setAttribute("output" + juce::String(c), p->output[(size_t) c]);
+        }
+        for (int i = 0; i < slotCount; ++i)
+            if (auto& s = p->slots[(size_t) i]; s.plugin)
+            {
+                auto* slot = r->createNewChildElement("SLOT");
+                slot->setAttribute("index", i); slot->setAttribute("bypass", s.bypass.load());
+                slot->addChildElement(s.description.createXml().release());
+                juce::MemoryBlock state; s.plugin->getStateInformation(state);
+                slot->createNewChildElement("STATE")->addTextElement(state.toBase64Encoding());
+            }
+    }
+    juce::TemporaryFile temp(file);
+    if (!root.writeTo(temp.getFile()) || !temp.overwriteTargetFileWithTemporary())
+        return "No se pudo guardar la sesión: " + file.getFullPathName();
+    return {};
+}
+
+juce::String RackEngine::loadSession(const juce::File& file)
+{
+    disarm();
+    const juce::ScopedLock guard(lock);
+    if (file.getSize() <= 0 || file.getSize() > 128 * 1024 * 1024)
+        return "Tamaño de archivo de sesión no válido (máximo 128 MiB).";
+    auto root = juce::XmlDocument::parse(file);
+    if (!root || !(root->hasTagName("GSUITE_SESSION") || root->hasTagName("GASUITE_SESSION"))
+        || root->getIntAttribute("version") != 1)
+        return "Archivo de sesión no válido o versión no compatible.";
+    if (root->getNumChildElements() != rackCount) return "La sesión debe contener 32 racks.";
+    std::array<std::unique_ptr<Rack>, rackCount> staged;
+    int index = 0;
+    // Stage all plugins first. Any failure leaves the previous session intact and muted.
+    for (auto* x : root->getChildIterator())
+    {
+        if (!x->hasTagName("RACK")) return "Contenido de sesión no válido.";
+        auto r = std::make_unique<Rack>();
+        r->name = x->getStringAttribute("name"); r->channels = x->getIntAttribute("channels");
+        if (r->channels != 1 && r->channels != 2) return "Formato de rack no válido.";
+        const auto gain = x->getDoubleAttribute("gain", 1);
+        if (!std::isfinite(gain) || gain < 0 || gain > 4) return "Ganancia de sesión fuera de rango.";
+        r->gain = (float) gain; r->mute = x->getBoolAttribute("mute"); r->bypass = x->getBoolAttribute("bypass");
+        for (int c = 0; c < 2; ++c)
+        {
+            r->input[(size_t) c] = x->getIntAttribute("input" + juce::String(c), -1);
+            r->output[(size_t) c] = x->getIntAttribute("output" + juce::String(c), -1);
+            if (r->input[(size_t) c] < -1 || r->output[(size_t) c] < -1
+                || r->input[(size_t) c] > 1023 || r->output[(size_t) c] > 1023)
+                return "Puerto de sesión fuera de rango.";
+        }
+        for (auto* element : x->getChildIterator())
+        {
+            if (!element->hasTagName("SLOT")) return "Elemento inesperado en el rack.";
+            auto s = element->getIntAttribute("index", -1);
+            if (s < 0 || s >= slotCount || r->slots[(size_t) s].plugin) return "Espacio de plugin no válido.";
+            auto* descXml = element->getChildByName("PLUGIN");
+            auto* stateXml = element->getChildByName("STATE");
+            juce::PluginDescription desc;
+            if (!descXml || !stateXml || !desc.loadFromXml(*descXml) || desc.pluginFormatName != "VST3")
+                return "Descripción VST3 no válida.";
+            juce::MemoryBlock state;
+            if (!state.fromBase64Encoding(stateXml->getAllSubText()) || state.getSize() > 64 * 1024 * 1024)
+                return "Estado de plugin no válido o demasiado grande.";
+            juce::String error;
+            auto plugin = formats.createPluginInstance(desc, sampleRate.load(), blockSize.load(), error);
+            if (!plugin) return "No se pudo cargar " + desc.name + ": " + error;
+            if (auto e = configure(*plugin, r->channels); e.isNotEmpty()) return desc.name + ": " + e;
+            plugin->setStateInformation(state.getData(), (int) state.getSize());
+            // Recheck layout after state restoration; auxiliary buses are unsupported.
+            plugin->releaseResources();
+            if (auto e = configure(*plugin, r->channels); e.isNotEmpty()) return desc.name + ": " + e;
+            auto& slot = r->slots[(size_t) s];
+            slot.description = desc; slot.plugin = std::move(plugin);
+            slot.bypass = element->getBoolAttribute("bypass");
+        }
+        r->buffer.setSize(r->channels, capacity);
+        r->smoothedGain.reset(sampleRate.load(), 0.02);
+        r->smoothedGain.setCurrentAndTargetValue(r->gain.load());
+        staged[(size_t) index++] = std::move(r);
+    }
+    racks.swap(staged);
+    return {};
+}
