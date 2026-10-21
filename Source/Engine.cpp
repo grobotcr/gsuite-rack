@@ -109,6 +109,21 @@ void RackEngine::audioDeviceStopped()
             if (s.plugin) s.plugin->releaseResources();
 }
 
+bool RackEngine::setActiveRackCount(int count)
+{
+    if (count != 8 && count != 16 && count != 24 && count != 32) return false;
+    disarm();
+    const juce::ScopedLock guard(lock);
+    activeRackCount = count;
+    for (int i = count; i < rackCount; ++i)
+    {
+        racks[(size_t) i]->inputPeak = 0;
+        racks[(size_t) i]->outputPeak = 0;
+        racks[(size_t) i]->latencySamples = 0;
+    }
+    return true;
+}
+
 juce::String RackEngine::arm()
 {
     const juce::ScopedLock guard(lock);
@@ -116,7 +131,9 @@ juce::String RackEngine::arm()
     if (device == nullptr || !device->isOpen()) return "Selecciona primero un dispositivo de audio.";
     bool hasRoute = false;
     const auto ins = device->getActiveInputChannels(), outs = device->getActiveOutputChannels();
-    for (const auto& r : racks)
+    for (int index = 0; index < activeRackCount.load(); ++index)
+    {
+        const auto& r = racks[(size_t) index];
         for (int c = 0; c < r->channels; ++c)
             if (r->output[(size_t) c] >= 0)
             {
@@ -125,6 +142,7 @@ juce::String RackEngine::arm()
                     return "Hay una ruta desconectada o un puerto desactivado en " + r->name + ".";
                 hasRoute = true;
             }
+    }
     if (!hasRoute) return "Asigna al menos una entrada y una salida antes de activar audio.";
     playHead.playing = true;
     armed = true;
@@ -148,9 +166,9 @@ void RackEngine::audioDeviceIOCallbackWithContext(const float* const* in, int nu
         return;
     }
     if (n > capacity) { ++droppedBlocks; armed = false; return; }
-    for (auto& ptr : racks)
+    for (int index = 0; index < activeRackCount.load(); ++index)
     {
-        auto& r = *ptr;
+        auto& r = *racks[(size_t) index];
         float ip = 0, op = 0;
         for (int c = 0; c < r.channels; ++c)
         {
@@ -325,6 +343,7 @@ juce::String RackEngine::saveSession(const juce::File& file)
     disarm();
     const juce::ScopedLock guard(lock);
     juce::XmlElement root("GSUITE_SESSION"); root.setAttribute("version", 1);
+    root.setAttribute("activeRacks", activeRackCount.load());
     // Device configuration and armed state are intentionally not part of a session.
     for (auto& p : racks)
     {
@@ -365,6 +384,9 @@ juce::String RackEngine::loadSession(const juce::File& file)
         || root->getIntAttribute("version") != 1)
         return "Archivo de sesión no válido o versión no compatible.";
     if (root->getNumChildElements() != rackCount) return "La sesión debe contener 32 racks.";
+    const int savedCount = root->getIntAttribute("activeRacks", rackCount);
+    if (savedCount != 8 && savedCount != 16 && savedCount != 24 && savedCount != 32)
+        return "Cantidad de canales de la sesión no válida.";
     std::array<std::unique_ptr<Rack>, rackCount> staged;
     int index = 0;
     // Stage all plugins first. Any failure leaves the previous session intact and muted.
@@ -416,8 +438,11 @@ juce::String RackEngine::loadSession(const juce::File& file)
         r->buffer.setSize(r->channels, capacity);
         r->smoothedGain.reset(sampleRate.load(), 0.02);
         r->smoothedGain.setCurrentAndTargetValue(r->gain.load());
+        r->smoothedInputGain.reset(sampleRate.load(), 0.02);
+        r->smoothedInputGain.setCurrentAndTargetValue(r->inputGain.load());
         staged[(size_t) index++] = std::move(r);
     }
     racks.swap(staged);
+    activeRackCount = savedCount;
     return {};
 }
