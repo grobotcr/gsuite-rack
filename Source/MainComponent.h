@@ -41,8 +41,10 @@ private:
     };
     RackEngine engine;
     Overview overview { *this };
+    std::array<juce::Slider, 16> overviewGains;
+    void updateOverviewGains();
     juce::TextButton overviewTab { "OVERVIEW" }, rackTab { "RACK" },
-        bankA { "01 - 16" }, bankB { "17 - 32" }, diagnostics { "Diagnostico" },
+        bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { "Diagnostico" },
         wavesHelp { "Waves / CLA" };
     juce::ToggleButton safeEditors { "Editor seguro" };
     std::unique_ptr<WaveShellScan> wavesScan;
@@ -51,7 +53,7 @@ private:
     juce::LookAndFeel_V4 theme;
     juce::ListBox rackList { "Racks", this };
     juce::TextButton audio { "Dispositivo" }, plugins { "Escanear VST3" },
-        save { "Guardar" }, open { "Abrir sesión" }, live { "ACTIVAR AUDIO" },
+        save { "Guardar" }, open { "Abrir sesion" }, live { "ACTIVAR AUDIO" },
         stop { "SILENCIAR TODO" }, clearClip { "Borrar CLIP" };
     juce::Label title, subtitle, rackTitle, routingTitle, inputLabel, outputLabel,
         gainLabel, status, meter, latencyLabel;
