@@ -131,17 +131,34 @@ juce::String RackEngine::arm()
     if (device == nullptr || !device->isOpen()) return "Selecciona primero un dispositivo de audio.";
     bool hasRoute = false;
     const auto ins = device->getActiveInputChannels(), outs = device->getActiveOutputChannels();
+    const int availableIns = device->getInputChannelNames().size();
+    const int availableOuts = device->getOutputChannelNames().size();
     for (int index = 0; index < activeRackCount.load(); ++index)
     {
         const auto& r = racks[(size_t) index];
         for (int c = 0; c < r->channels; ++c)
-            if (r->output[(size_t) c] >= 0)
-            {
-                if (r->input[(size_t) c] < 0 || !ins[r->input[(size_t) c]]
-                    || !outs[r->output[(size_t) c]])
-                    return "Hay una ruta desconectada o un puerto desactivado en " + r->name + ".";
-                hasRoute = true;
-            }
+        {
+            const int output = r->output[(size_t) c];
+            if (output < 0) continue;
+            const int input = r->input[(size_t) c];
+            const juce::String rack = "Canal " + juce::String(index + 1) + " (" + r->name + ")"
+                + (r->channels == 2 ? (c == 0 ? " L" : " R") : "");
+            if (input < 0)
+                return rack + ": falta asignar la entrada. En Overview, pulsa IN; o en RACK, elige Entradas L/R.";
+            if (input >= availableIns)
+                return rack + ": la entrada " + juce::String(input + 1)
+                    + " no existe en el dispositivo seleccionado. Elige otra entrada.";
+            if (!ins[input])
+                return rack + ": la entrada " + juce::String(input + 1)
+                    + " está desactivada. Abre Dispositivo, activa esa entrada y revisa la ruta.";
+            if (output >= availableOuts)
+                return rack + ": la salida " + juce::String(output + 1)
+                    + " no existe en el dispositivo seleccionado. Elige otra salida.";
+            if (!outs[output])
+                return rack + ": la salida " + juce::String(output + 1)
+                    + " está desactivada. Abre Dispositivo, activa esa salida y revisa la ruta.";
+            hasRoute = true;
+        }
     }
     if (!hasRoute) return "Asigna al menos una entrada y una salida antes de activar audio.";
     playHead.playing = true;
