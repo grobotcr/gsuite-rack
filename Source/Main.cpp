@@ -9,7 +9,8 @@ public:
     const juce::String getApplicationVersion() override { return "0.4.0"; }
     bool moreThanOneInstanceAllowed() override
     {
-        return getCommandLineParameterArray().contains(IsolatedPluginScanner::argument);
+        return getCommandLineParameterArray().contains(IsolatedPluginScanner::argument)
+            || getCommandLineParameterArray().contains("--gsuite-probe-waves");
     }
     void initialise(const juce::String&) override
     {
@@ -18,6 +19,22 @@ public:
         if (!args.isEmpty() && args[0] == IsolatedPluginScanner::argument)
         {
             setApplicationReturnValue(IsolatedPluginScanner::runWorker(args));
+            quit();
+            return;
+        }
+        if (args.size() == 3 && args[0] == "--gsuite-probe-waves")
+        {
+            const auto shell = juce::File(args[1]);
+            const auto candidates = WaveShellScan::descriptionsFromReaper(shell);
+            const auto item = std::find_if(candidates.begin(), candidates.end(),
+                [&](const auto& desc) { return desc.name.equalsIgnoreCase(args[2]); });
+            if (item == candidates.end()) { gsuite::log("PROBE missing class: " + args[2]); setApplicationReturnValue(40); quit(); return; }
+            RackEngine probe;
+            const auto error = probe.initialise();
+            if (error.isNotEmpty()) { gsuite::log("PROBE audio error: " + error); setApplicationReturnValue(41); quit(); return; }
+            const auto load = probe.loadPlugin(0, 0, *item);
+            gsuite::log("PROBE " + item->name + (load.isEmpty() ? " loaded" : " failed: " + load));
+            setApplicationReturnValue(load.isEmpty() ? 0 : 42);
             quit();
             return;
         }
