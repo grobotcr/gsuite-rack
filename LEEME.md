@@ -1,4 +1,4 @@
-# GSUITE RACK — macOS 0.4 (código listo para revisión)
+# G-RACK — macOS 0.4 (código listo para revisión)
 
 Proyecto nativo de un host VST3 para audio en vivo. Este paquete contiene el
 código fuente y el proceso de compilación; **no contiene una aplicación .app ya
@@ -52,7 +52,7 @@ compilación, no una matriz de sistemas ya verificada.
    pulsa Enter.
 5. Ejecuta `bash Compilar-Mac.command`.
 
-Si compila y pasan las pruebas, Finder mostrará `GSUITE RACK.app` dentro de
+Si compila y pasan las pruebas, Finder mostrará `G-RACK.app` dentro de
 `build-mac/GSuiteRack_artefacts/Release/`. El ZIP de la app se crea en `dist/`.
 El ZIP no está firmado por un desarrollador Apple ni notarizado; macOS puede pedir autorización para abrirlo.
 Un fallo de compilación debe corregirse antes de continuar con pruebas de audio.
@@ -80,7 +80,7 @@ tarjetas de expansión ni redes de audio.
 1. Conecta una consola al Mac por su interfaz de audio y confirma que aparece
    en Configuración de Audio MIDI. El puerto de control/red de una consola no
    equivale automáticamente a una interfaz de audio.
-2. Abre GSUITE RACK y acepta el permiso de micrófono de macOS cuando aparezca.
+2. Abre G-RACK y acepta el permiso de micrófono de macOS cuando aparezca.
 3. En **Dispositivo**, selecciona la consola y activa las entradas y salidas que
    vas a usar. Para empezar puedes probar 48 kHz y 128 o 256 muestras, según lo
    que soporte el dispositivo; ajusta después con mediciones reales.
