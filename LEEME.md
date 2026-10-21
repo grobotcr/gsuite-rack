@@ -60,7 +60,7 @@ Un fallo de compilación debe corregirse antes de continuar con pruebas de audio
 También se incluye un workflow manual de GitHub Actions para compilar y guardar el
 paquete en un runner Mac. Está preparado pero no ha sido ejecutado. Para usarlo,
 el contenido de esta carpeta debe estar en la raíz de un repositorio GitHub.
-No se ha creado ni publicado un repositorio automáticamente.
+Los cambios están guardados en una rama de revisión; el flujo de Mac solo se inicia manualmente.
 
 ## Primera prueba con tus consolas
 
