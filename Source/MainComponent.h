@@ -63,6 +63,7 @@ private:
     RackEngine::ChainSnapshot copiedChain;
     bool hasCopiedChain = false;
     void updateOverviewGains();
+    juce::ComboBox rackCountSelector;
     juce::TextButton overviewTab { "OVERVIEW" }, rackTab { "RACK" },
         bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { "Diagnóstico" },
         wavesHelp { "Waves / CLA" }, remoteSettings { "Ajustes / MIDI" };
@@ -100,7 +101,9 @@ private:
     bool refreshing = false;
     juce::String deviceSignature, notice;
 
-    int getNumRows() override { return RackEngine::rackCount; }
+    int getNumRows() override { return engine.getActiveRackCount(); }
+    int visibleColumns() const { return juce::jmin(16, engine.getActiveRackCount() - bank * 16); }
+    void updateRackCountControls();
     void paintListBoxItem(int, juce::Graphics&, int, int, bool) override;
     void selectedRowsChanged(int) override;
     void timerCallback() override;
