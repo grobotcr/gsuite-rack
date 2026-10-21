@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginScanner.h"
 #include "Diagnostics.h"
+#include <cstdint>
 
 class WaveShellScan final : public juce::Thread
 {
@@ -9,6 +10,47 @@ public:
     ~WaveShellScan() override { signalThreadShouldExit(); waitForThreadToExit(-1); }
     std::vector<juce::PluginDescription> descriptions;
     juce::String report;
+    static std::vector<juce::PluginDescription> descriptionsFromReaper([[maybe_unused]] const juce::File& shell)
+    {
+        std::vector<juce::PluginDescription> result;
+       #if JUCE_WINDOWS
+        if (!shell.existsAsFile() || !shell.getFileName().startsWithIgnoreCase("WaveShell")
+            || !shell.hasFileExtension(".vst3")) return result;
+        const auto cache = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+            .getChildFile("REAPER").getChildFile("reaper-vstplugins64.ini");
+        if (!cache.existsAsFile() || cache.getSize() > 16 * 1024 * 1024) return result;
+        const auto prefix = shell.getFileName().replaceCharacter(' ', '_').replaceCharacter('-', '_') + "<";
+        for (const auto& line : juce::StringArray::fromLines(cache.loadFileAsString()))
+        {
+            if (!line.startsWithIgnoreCase(prefix) || line.contains("!!!VSTi")) continue;
+            const auto brace = line.indexOfChar('{');
+            if (brace < 0 || brace + 33 >= line.length() || line[brace + 33] != ',') continue;
+            const auto cid = line.substring(brace + 1, brace + 33);
+            if (cid.length() != 32 || !cid.containsOnly("0123456789abcdefABCDEF")) continue;
+            auto name = line.substring(brace + 34).upToFirstOccurrenceOf(" (Waves)", false, false).trim();
+            if (name.isEmpty() || name.length() > 128) continue;
+            // JUCE hashes the four normalised VST3 class ID words with multiplier 31.
+            // This was cross-checked against all 24 scanned V15.9 IDs on the target PC.
+            std::uint32_t uid = 0;
+            for (int word = 0; word < 4; ++word)
+                uid = uid * 31u + static_cast<std::uint32_t>(cid.substring(word * 8, word * 8 + 8).getHexValue32());
+            juce::PluginDescription desc;
+            desc.name = name; desc.descriptiveName = name;
+            desc.fileOrIdentifier = shell.getFullPathName();
+            desc.pluginFormatName = "VST3"; desc.manufacturerName = "Waves";
+            desc.version = shell.getFileName().fromFirstOccurrenceOf(" ", false, false)
+                .upToFirstOccurrenceOf("_", false, false);
+            desc.category = "Fx";
+            desc.uniqueId = static_cast<int>(uid);
+            desc.numInputChannels = name.containsIgnoreCase("Mono") && !name.containsIgnoreCase("Stereo") ? 1 : 2;
+            desc.numOutputChannels = name.containsIgnoreCase("Mono") && !name.containsIgnoreCase("Stereo") ? 1 : 2;
+            desc.lastFileModTime = shell.getLastModificationTime();
+            desc.lastInfoUpdateTime = juce::Time::getCurrentTime();
+            result.push_back(std::move(desc));
+        }
+       #endif
+        return result;
+    }
 private:
     juce::StringArray paths;
     void run() override
@@ -70,6 +112,22 @@ private:
         for (const auto& path : paths)
         {
             if (threadShouldExit()) return;
+            // Large Waves V15 shells can take longer than five minutes when JUCE
+            // instantiates every class just to inspect its bus layout.
+            // REAPER already verified the class IDs; actual loading is still done
+            // by JUCE against the live WaveShell factory.
+            const auto cached = descriptionsFromReaper(juce::File(path));
+            if (cached.size() >= 50)
+            {
+                report += path + ": " + juce::String((int) cached.size())
+                    + " plugins de la cache VST3 de REAPER (se verifican al abrir)\n";
+                for (const auto& desc : cached)
+                {
+                    descriptions.push_back(desc);
+                    if (desc.name.containsIgnoreCase("CLA")) ++cla;
+                }
+                continue;
+            }
             juce::OwnedArray<juce::PluginDescription> found;
             const bool ok = scanner.findPluginTypesFor(format, found, path);
             report += path + ": "
