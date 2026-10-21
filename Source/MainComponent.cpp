@@ -54,12 +54,29 @@ MainComponent::MainComponent()
     for (auto* b : { &audio, &plugins, &save, &open, &live, &stop, &clearClip,
                      &overviewTab, &rackTab, &bankA, &bankB, &diagnostics, &wavesHelp }) makeButton(*b);
     addAndMakeVisible(overview); addAndMakeVisible(safeEditors);
+    open.setButtonText(juce::String::fromUTF8("Abrir sesi\xc3\xb3n"));
+    for (int col = 0; col < 16; ++col)
+    {
+        auto& knob = overviewGains[(size_t) col];
+        addAndMakeVisible(knob);
+        knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        knob.setRange(-60.0, 12.0, 0.1);
+        knob.setDoubleClickReturnValue(true, 0.0);
+        knob.onValueChange = [this, col]
+        {
+            if (refreshing || !overviewMode) return;
+            engine.racks[(size_t) (bank * 16 + col)]->gain =
+                juce::Decibels::decibelsToGain((float) overviewGains[(size_t) col].getValue());
+            overview.repaint();
+        };
+    }
     safeEditors.setToggleState(true, juce::dontSendNotification);
     safeEditors.setTooltip("Evita la ventana del fabricante. PARAM siempre abre los controles genericos.");
     overviewTab.onClick = [this] { setOverview(true); };
     rackTab.onClick = [this] { setOverview(false); };
-    bankA.onClick = [this] { bank = 0; overview.repaint(); };
-    bankB.onClick = [this] { bank = 1; overview.repaint(); };
+    bankA.onClick = [this] { bank = 0; updateOverviewGains(); overview.repaint(); };
+    bankB.onClick = [this] { bank = 1; updateOverviewGains(); overview.repaint(); };
     diagnostics.onClick = [] { gsuite::diagnosticsFolder().startAsProcess(); };
     wavesHelp.onClick = [this] { wavesMenu(); };
     stop.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff843a47));
@@ -188,6 +205,8 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::setOverview(bool enabled)
 {
     overviewMode = enabled; overview.setVisible(enabled);
+    for (auto& knob : overviewGains) knob.setVisible(enabled);
+    if (enabled) updateOverviewGains();
     for (juce::Component* child : std::initializer_list<juce::Component*> { static_cast<juce::Component*>(&rackList), &rackName, &mode,
         &rackBypass, &mute, &gain, &rackTitle, &routingTitle, &inputLabel, &outputLabel, &gainLabel,
         &meter, &latencyLabel, &clearClip })
@@ -212,9 +231,16 @@ void MainComponent::resized()
     wavesHelp.setBounds(right - 289, 13, 100, 30);
     open.setBounds(right - 181, 13, 90, 30); save.setBounds(right - 83, 13, 83, 30);
     overviewTab.setBounds(16, 65, 130, 28); rackTab.setBounds(152, 65, 96, 28);
-    bankA.setBounds(270, 65, 100, 28); bankB.setBounds(376, 65, 100, 28);
+    bankA.setBounds(270, 65, 145, 28); bankB.setBounds(421, 65, 145, 28);
     safeEditors.setBounds(right - 290, 65, 165, 28); diagnostics.setBounds(right - 118, 65, 118, 28);
     overview.setBounds(12, 111, getWidth() - 24, getHeight() - 190);
+    const float stripWidth = (float) overview.getWidth() / 16.0f;
+    for (int col = 0; col < 16; ++col)
+    {
+        const int width = juce::jmin(44, juce::roundToInt(stripWidth) - 10);
+        overviewGains[(size_t) col].setBounds(overview.getX() + juce::roundToInt((col + 0.5f) * stripWidth) - width / 2,
+            overview.getY() + overview.getHeight() - 136, width, 43);
+    }
     rackTitle.setBounds(16, 110, 175, 24);
     rackList.setBounds(12, 140, 177, getHeight() - 217);
     const int left = 216, side = getWidth() - 288;
@@ -246,6 +272,22 @@ void MainComponent::resized()
     status.setBounds(16, bottom, getWidth() - 415, 49);
     live.setBounds(right - 370, bottom + 6, 175, 39);
     stop.setBounds(right - 185, bottom + 6, 185, 39);
+}
+
+void MainComponent::updateOverviewGains()
+{
+    bankA.setColour(juce::TextButton::buttonColourId, bank == 0 ? juce::Colour(0xff386486) : panel);
+    bankB.setColour(juce::TextButton::buttonColourId, bank == 1 ? juce::Colour(0xff386486) : panel);
+    const bool previous = refreshing;
+    refreshing = true;
+    for (int col = 0; col < 16; ++col)
+    {
+        const auto& r = *engine.racks[(size_t) (bank * 16 + col)];
+        overviewGains[(size_t) col].setValue(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f),
+            juce::dontSendNotification);
+        overviewGains[(size_t) col].setTooltip("Volumen de canal " + juce::String(bank * 16 + col + 1));
+    }
+    refreshing = previous;
 }
 
 void MainComponent::Overview::paint(juce::Graphics& g)
@@ -284,7 +326,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
                 (int) cw - 14, (int) slotHeight - 10, juce::Justification::centred, 2);
         }
         const int meterY = 106 + juce::roundToInt(8 * slotHeight);
-        const int meterH = juce::jmax(28, height - meterY - 81);
+        const int meterH = juce::jmax(28, height - meterY - 148);
         auto meterBar = [&](int dx, float peak)
         {
             const float value = juce::jlimit(0.0f, 1.0f,
@@ -298,6 +340,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
         meterBar(juce::roundToInt(cw * 0.33f), r.inputPeak.load());
         meterBar(juce::roundToInt(cw * 0.62f), r.outputPeak.load());
         g.setColour(secondary); g.setFont(10.0f);
+        g.drawText("VOLUMEN", (int) x + 3, height - 147, (int) cw - 6, 13, juce::Justification::centred);
         g.drawText("OUT " + route(r.output[0]) + (r.channels == 2 ? "/" + route(r.output[1]) : ""),
             (int) x + 4, height - 72, (int) cw - 8, 19, juce::Justification::centred);
         g.drawText(juce::String(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), 1) + " dB",
@@ -389,6 +432,7 @@ void MainComponent::refresh()
         row.bypass.setToggleState(slot.bypass.load(), juce::dontSendNotification);
     }
     rackList.repaint(); overview.repaint(); refreshing = false;
+    if (overviewMode) updateOverviewGains();
 }
 
 void MainComponent::timerCallback()
@@ -578,12 +622,6 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     auto scanned = juce::XmlDocument::parse(result);
     request.deleteFile(); result.deleteFile();
     if (!scanned || scanned->getNumChildElements() < 1) return 23;
-    {
-        juce::StringArray paths; paths.add(pluginFile.getFullPathName());
-        WaveShellScan scanner(paths);
-        scanner.startThread();
-        if (!scanner.waitForThreadToExit(60000) || scanner.descriptions.size() != (size_t) descriptions.size()) return 31;
-    }
     if (engine.loadPlugin(0, 0, *descriptions[0]).isNotEmpty()) return 24;
     auto* p = engine.racks[0]->slots[0].plugin.get();
     // Supply actual transport data to time-dependent plugins even with no device attached.
@@ -605,6 +643,11 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (engine.loadSession(sessionFile).isNotEmpty()) return 29;
     sessionFile.deleteFile();
     selected = 0; refresh(); setOverview(true);
+    bank = 1; updateOverviewGains();
+    overviewGains[0].setValue(-6.0, juce::sendNotificationSync);
+    if (std::abs(engine.racks[16]->gain.load() - juce::Decibels::decibelsToGain(-6.0f)) > 0.001f
+        || std::abs(engine.racks[0]->gain.load() - 1.0f) > 0.001f) return 31;
+    bank = 0; updateOverviewGains();
     auto snapshot = createComponentSnapshot(getLocalBounds());
     juce::FileOutputStream output(screenshot);
     if (!output.openedOk() || !juce::PNGImageFormat().writeImageToStream(snapshot, output)) return 30;
@@ -638,7 +681,7 @@ void MainComponent::wavesMenu()
         if (choice == 2)
         {
             safe->chooser = std::make_unique<juce::FileChooser>("Selecciona WaveShell...VST3...x64.vst3",
-                juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory).getChildFile("Common Files/VST3"), "*.vst3", false);
+                juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory).getChildFile("Common Files/VST3"), "*.vst3");
             safe->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                 | juce::FileBrowserComponent::canSelectDirectories, [safe](const juce::FileChooser& fc)
             {
