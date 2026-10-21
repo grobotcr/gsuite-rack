@@ -120,7 +120,7 @@ private:
             if (cached.size() >= 50)
             {
                 report += path + ": " + juce::String((int) cached.size())
-                    + " plugins de la cache VST3 de REAPER (se verifican al abrir)\n";
+                    + " plugins de la caché VST3 de REAPER (se verifican al abrir)\n";
                 for (const auto& desc : cached)
                 {
                     descriptions.push_back(desc);
@@ -133,7 +133,7 @@ private:
             report += path + ": "
                 + (ok ? juce::String(found.size()) + " plugins" : "FALLO / revisa diagnostico.log") + "\n";
             if (ok && found.isEmpty())
-                report += "  El WaveShell fue abierto, pero no devolvio plugins VST3. Compara el formato y la ruta en REAPER.\n";
+                report += "  El WaveShell fue abierto, pero no devolvió plugins VST3. Compara el formato y la ruta en REAPER.\n";
             for (const auto* desc : found)
             {
                 descriptions.push_back(*desc);
