@@ -49,6 +49,8 @@ public:
     void disarm() { armed.store(false); playHead.playing = false; }
     juce::String arm();
     bool isArmed() const { return armed.load(); }
+    int getActiveRackCount() const { return activeRackCount.load(); }
+    bool setActiveRackCount(int count);
     juce::String loadPlugin(int rack, int slot, const juce::PluginDescription&);
     void removePlugin(int rack, int slot);
     void movePlugin(int rack, int from, int to);
@@ -92,6 +94,7 @@ private:
     void audioDeviceIOCallbackWithContext(const float* const*, int,
         float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
     std::atomic<bool> armed { false };
+    std::atomic<int> activeRackCount { rackCount };
     juce::MidiBuffer midi;
     int capacity = 256;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RackEngine)
