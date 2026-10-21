@@ -64,7 +64,7 @@ juce::String RackEngine::configure(juce::AudioPluginInstance& plugin, int channe
     for (int i = 0; i < layout.outputBuses.size(); ++i)
         layout.outputBuses.getReference(i) = i == 0 ? set : juce::AudioChannelSet::disabled();
     if (!plugin.setBusesLayout(layout))
-        return "El plugin no admite el formato " + juce::String(channels == 1 ? "mono" : "estereo")
+        return "El plugin no admite el formato " + juce::String(channels == 1 ? "mono" : "estéreo")
                + " sin buses auxiliares. Cambia el formato del rack.";
     plugin.setRateAndBufferSizeDetails(sampleRate.load(), blockSize.load());
     plugin.prepareToPlay(sampleRate.load(), blockSize.load());
@@ -76,6 +76,8 @@ void RackEngine::prepare(Rack& r)
     r.buffer.setSize(r.channels, capacity);
     r.smoothedGain.reset(sampleRate.load(), 0.02);
     r.smoothedGain.setCurrentAndTargetValue(r.gain.load());
+    r.smoothedInputGain.reset(sampleRate.load(), 0.02);
+    r.smoothedInputGain.setCurrentAndTargetValue(r.inputGain.load());
     for (auto& s : r.slots)
         if (s.plugin)
         {
@@ -153,8 +155,17 @@ void RackEngine::audioDeviceIOCallbackWithContext(const float* const* in, int nu
         for (int c = 0; c < r.channels; ++c)
         {
             gsuite::copyInput(in, numIn, r.input[(size_t) c], r.buffer.getWritePointer(c), n);
-            ip = juce::jmax(ip, r.buffer.getMagnitude(c, 0, n));
+
         }
+        r.smoothedInputGain.setTargetValue(r.inputGain.load());
+        for (int i = 0; i < n; ++i)
+        {
+            const float inputLevel = r.smoothedInputGain.getNextValue();
+            for (int c = 0; c < r.channels; ++c)
+                *r.buffer.getWritePointer(c, i) *= inputLevel;
+        }
+        for (int c = 0; c < r.channels; ++c)
+            ip = juce::jmax(ip, r.buffer.getMagnitude(c, 0, n));
         // A lightweight non-owning view accommodates a smaller callback block.
         juce::AudioBuffer<float> view(r.buffer.getArrayOfWritePointers(), r.channels, n);
         int reportedLatency = 0;
@@ -238,13 +249,67 @@ void RackEngine::movePlugin(int r, int from, int to)
     a.bypass = b.bypass.load(); b.bypass = bypass;
 }
 
+juce::String RackEngine::copyPluginChain(int r, ChainSnapshot& snapshot)
+{
+    if (r < 0 || r >= rackCount) return "Canal no válido.";
+    disarm();
+    const juce::ScopedLock guard(lock);
+    ChainSnapshot staged;
+    for (int i = 0; i < slotCount; ++i)
+    {
+        const auto& slot = racks[(size_t) r]->slots[(size_t) i];
+        if (!slot.plugin) continue;
+        auto& item = staged.slots[(size_t) i];
+        item.description = slot.description;
+        item.bypass = slot.bypass.load();
+        slot.plugin->getStateInformation(item.state);
+        item.present = true;
+    }
+    snapshot = std::move(staged);
+    return {};
+}
+
+juce::String RackEngine::pastePluginChain(int r, const ChainSnapshot& snapshot)
+{
+    if (r < 0 || r >= rackCount) return "Canal no válido.";
+    disarm();
+    // Build the entire chain before replacing any existing plugin.
+    std::array<std::unique_ptr<juce::AudioPluginInstance>, slotCount> staged;
+    for (int i = 0; i < slotCount; ++i)
+    {
+        const auto& item = snapshot.slots[(size_t) i];
+        if (!item.present) continue;
+        juce::String error;
+        auto instance = formats.createPluginInstance(item.description, sampleRate.load(), blockSize.load(), error);
+        if (!instance) return "No se pudo copiar " + item.description.name + ": " + error;
+        if (auto problem = configure(*instance, racks[(size_t) r]->channels); problem.isNotEmpty())
+            return "No se pudo copiar " + item.description.name + ": " + problem;
+        instance->setStateInformation(item.state.getData(), (int) item.state.getSize());
+        instance->releaseResources();
+        if (auto problem = configure(*instance, racks[(size_t) r]->channels); problem.isNotEmpty())
+            return "No se pudo restaurar " + item.description.name + ": " + problem;
+        staged[(size_t) i] = std::move(instance);
+    }
+    const juce::ScopedLock guard(lock);
+    auto& rack = *racks[(size_t) r];
+    for (int i = 0; i < slotCount; ++i)
+    {
+        auto& dest = rack.slots[(size_t) i];
+        dest.plugin = std::move(staged[(size_t) i]);
+        dest.description = snapshot.slots[(size_t) i].present
+            ? snapshot.slots[(size_t) i].description : juce::PluginDescription {};
+        dest.bypass = snapshot.slots[(size_t) i].present && snapshot.slots[(size_t) i].bypass;
+    }
+    return {};
+}
+
 juce::String RackEngine::setChannels(int r, int channels)
 {
     disarm();
     const juce::ScopedLock guard(lock);
     auto& rack = *racks[(size_t) r];
     for (auto& s : rack.slots)
-        if (s.plugin) return "Vacía los plugins del rack antes de cambiar entre mono y estereo.";
+        if (s.plugin) return "Vacía los plugins del rack antes de cambiar entre mono y estéreo.";
     rack.channels = juce::jlimit(1, 2, channels);
     prepare(rack);
     return {};
@@ -266,6 +331,7 @@ juce::String RackEngine::saveSession(const juce::File& file)
         auto* r = root.createNewChildElement("RACK");
         r->setAttribute("name", p->name); r->setAttribute("channels", p->channels);
         r->setAttribute("gain", (double) p->gain.load());
+        r->setAttribute("inputGain", (double) p->inputGain.load());
         r->setAttribute("mute", p->mute.load()); r->setAttribute("bypass", p->bypass.load());
         for (int c = 0; c < 2; ++c)
         {
@@ -310,7 +376,10 @@ juce::String RackEngine::loadSession(const juce::File& file)
         if (r->channels != 1 && r->channels != 2) return "Formato de rack no válido.";
         const auto gain = x->getDoubleAttribute("gain", 1);
         if (!std::isfinite(gain) || gain < 0 || gain > 4) return "Ganancia de sesión fuera de rango.";
-        r->gain = (float) gain; r->mute = x->getBoolAttribute("mute"); r->bypass = x->getBoolAttribute("bypass");
+        const auto inputGain = x->getDoubleAttribute("inputGain", 1);
+        if (!std::isfinite(inputGain) || inputGain < 0 || inputGain > 4)
+            return "Ganancia de entrada fuera de rango.";
+        r->gain = (float) gain; r->inputGain = (float) inputGain; r->mute = x->getBoolAttribute("mute"); r->bypass = x->getBoolAttribute("bypass");
         for (int c = 0; c < 2; ++c)
         {
             r->input[(size_t) c] = x->getIntAttribute("input" + juce::String(c), -1);
