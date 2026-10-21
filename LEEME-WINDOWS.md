@@ -1,6 +1,6 @@
-# GSUITE RACK — Windows Alpha 0.4
+# G-RACK — Windows Alpha 0.4
 
-Descomprime y abre GSUITE RACK.exe. Aplicacion portable x64, sin firma digital.
+Descomprime y abre G-RACK.exe. Aplicacion portable x64, sin firma digital.
 Esta version incorpora una vista OVERVIEW de 16 canales por banco y una vista
 RACK para ocho efectos, ruteo, ganancia, mute y bypass.
 
