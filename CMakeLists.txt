@@ -17,16 +17,16 @@ if(GSUITE_CORE_ONLY)
   return()
 endif()
 if(WIN32 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-  message(FATAL_ERROR "GSUITE RACK for Windows requires an x64 build.")
+  message(FATAL_ERROR "G-RACK for Windows requires an x64 build.")
 endif()
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
   GIT_TAG 8.0.12 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
-juce_add_gui_app(GSuiteRack PRODUCT_NAME "GSUITE RACK"
+juce_add_gui_app(GSuiteRack PRODUCT_NAME "G-RACK"
   COMPANY_NAME "GSUITE" BUNDLE_ID "org.gsuite.rack"
   MICROPHONE_PERMISSION_ENABLED TRUE
-  MICROPHONE_PERMISSION_TEXT "GSUITE RACK necesita recibir audio de tu consola o interfaz."
+  MICROPHONE_PERMISSION_TEXT "G-RACK necesita recibir audio de tu consola o interfaz."
   HARDENED_RUNTIME_ENABLED FALSE)
 target_sources(GSuiteRack PRIVATE Source/Main.cpp Source/Engine.cpp Source/MainComponent.cpp
   Source/PluginScanner.cpp)
