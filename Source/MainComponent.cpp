@@ -71,6 +71,15 @@ MainComponent::MainComponent()
             overview.repaint();
         };
     }
+    for (auto& row : rows)
+    {
+        row.up.setButtonText("Subir");
+        row.down.setButtonText("Bajar");
+        row.up.setTooltip("Mover este plugin una posición arriba en la cadena");
+        row.down.setTooltip("Mover este plugin una posición abajo en la cadena");
+        row.parameters.setTooltip("Abrir controles genéricos del plugin");
+        row.edit.setTooltip("Abrir la interfaz gráfica del fabricante si Editor seguro está desactivado");
+    }
     safeEditors.setToggleState(true, juce::dontSendNotification);
     safeEditors.setTooltip("Evita la ventana del fabricante. PARAM siempre abre los controles genericos.");
     overviewTab.onClick = [this] { setOverview(true); };
@@ -252,10 +261,10 @@ void MainComponent::resized()
         auto& r = rows[(size_t) i];
         const int y = 184 + i * 62;
         r.choose.setBounds(left, y, chainWidth - 6, 29);
-        r.up.setBounds(left, y + 32, 28, 23); r.down.setBounds(left + 32, y + 32, 28, 23);
-        r.bypass.setBounds(left + 70, y + 32, 92, 23);
-        r.parameters.setBounds(left + 168, y + 32, 80, 23);
-        r.edit.setBounds(left + 254, y + 32, 86, 23);
+        r.up.setBounds(left, y + 32, 65, 25); r.down.setBounds(left + 70, y + 32, 65, 25);
+        r.bypass.setBounds(left + 146, y + 32, 92, 25);
+        r.parameters.setBounds(left + 248, y + 32, 88, 25);
+        r.edit.setBounds(left + 344, y + 32, 94, 25);
         r.remove.setBounds(left + chainWidth - 37, y + 32, 30, 23);
     }
     routingTitle.setBounds(side, 126, 260, 27);
