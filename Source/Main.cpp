@@ -5,7 +5,7 @@
 class GSuiteApplication final : public juce::JUCEApplication
 {
 public:
-    const juce::String getApplicationName() override { return "GSUITE RACK"; }
+    const juce::String getApplicationName() override { return "G-RACK"; }
     const juce::String getApplicationVersion() override { return "0.4.0"; }
     bool moreThanOneInstanceAllowed() override
     {
@@ -38,7 +38,7 @@ public:
             quit();
             return;
         }
-        gsuite::log("START GSUITE RACK 0.4");
+        gsuite::log("START G-RACK 0.4");
         window = std::make_unique<Window>();
         if (args.size() == 3 && args[0] == "--gsuite-ui-test")
         {
@@ -53,7 +53,7 @@ private:
     class Window final : public juce::DocumentWindow
     {
     public:
-        Window() : DocumentWindow("GSUITE RACK - Alpha", juce::Colour(0xff0d111b), allButtons)
+        Window() : DocumentWindow("G-RACK - Alpha", juce::Colour(0xff0d111b), allButtons)
         {
             setUsingNativeTitleBar(true); setContentOwned(new MainComponent(), true);
             setResizable(true, false); setResizeLimits(1120, 820, 2200, 1400);
