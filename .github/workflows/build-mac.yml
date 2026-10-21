@@ -1,4 +1,4 @@
-name: GSUITE RACK - macOS Universal
+name: G-RACK - macOS Universal
 on:
   workflow_dispatch:
   push:
@@ -19,7 +19,7 @@ jobs:
         run: bash Compilar-Mac.command
       - uses: actions/upload-artifact@v4
         with:
-          name: GSUITE-RACK-Mac-Universal-Prueba
-          path: dist/GSUITE-RACK-Mac-Universal-Prueba.zip
+          name: G-RACK-Mac-Universal-Prueba
+          path: dist/G-RACK-Mac-Universal-Prueba.zip
           if-no-files-found: error
           retention-days: 30
