@@ -36,10 +36,11 @@ private:
         const int channel = msg.getChannel();
         if (channel == 5 && index == 0)
         {
-            requestedRack = juce::jlimit(0, RackEngine::rackCount - 1, msg.getControllerValue());
+            if (msg.getControllerValue() < engine.getActiveRackCount())
+                requestedRack = msg.getControllerValue();
             return;
         }
-        if (index < 0 || index >= RackEngine::rackCount) return;
+        if (index < 0 || index >= engine.getActiveRackCount()) return;
         if (channel < 1 || channel > 4) return;
         auto& rack = *engine.racks[(size_t) index];
         const int value = msg.getControllerValue();
