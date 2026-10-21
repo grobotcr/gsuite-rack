@@ -622,6 +622,11 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     auto scanned = juce::XmlDocument::parse(result);
     request.deleteFile(); result.deleteFile();
     if (!scanned || scanned->getNumChildElements() < 1) return 23;
+    juce::StringArray candidatePaths;
+    candidatePaths.add(pluginFile.getFullPathName());
+    WaveShellScan shellScan(candidatePaths);
+    shellScan.startThread();
+    if (!shellScan.waitForThreadToExit(20000) || shellScan.descriptions.isEmpty()) return 32;
     if (engine.loadPlugin(0, 0, *descriptions[0]).isNotEmpty()) return 24;
     auto* p = engine.racks[0]->slots[0].plugin.get();
     // Supply actual transport data to time-dependent plugins even with no device attached.
