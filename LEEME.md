@@ -6,13 +6,13 @@ compilada**. No ha sido ejecutado ni probado con hardware de audio en macOS.
 
 ## Funciones escritas
 
-- 32 racks, cada uno mono o estéreo, con 8 efectos VST3 en serie.
+- 8, 16, 24 o 32 canales activos, mono o estéreo, con 8 efectos VST3 en serie por canal.
 - Escaneo VST3 en un proceso separado por candidato, incluyendo Waves/WaveShell,
   con tiempo límite y cancelación. Su funcionamiento en macOS sigue pendiente
   de probar.
 - Ventanas originales de plugins o editor genérico cuando no hay interfaz.
 - Selección independiente de entradas y salidas físicas por rack.
-- En Overview: 32 canales en dos bancos, búsqueda de VST3 agrupados por función,
+- En Overview: bancos de hasta 16 canales, búsqueda de VST3 agrupados por función,
   editor de plugin en panel lateral, rutas L/R, controles separados de entrada
   y salida y medidores de señal para ambas etapas.
 - Menú contextual de Overview para copiar y pegar cadenas de efectos entre racks.
@@ -61,6 +61,14 @@ También se incluye un workflow manual de GitHub Actions para compilar y guardar
 paquete en un runner Mac. Está preparado pero no ha sido ejecutado. Para usarlo,
 el contenido de esta carpeta debe estar en la raíz de un repositorio GitHub.
 Los cambios están guardados en una rama de revisión; el flujo de Mac solo se inicia manualmente.
+
+## Ajustar cantidad de canales
+
+El selector superior permite elegir 8, 16, 24 o 32 canales en Mac y Windows.
+Con 24 o 32 canales, usa los botones de bancos para ver el resto.
+Al reducir la cantidad se silencia el audio; los canales ocultos dejan de procesar
+audio, pero conservan sus plugins y rutas si luego vuelves a ampliarla.
+La cantidad activa se guarda con la sesión; las sesiones anteriores usan 32.
 
 ## Primera prueba con tus consolas
 
