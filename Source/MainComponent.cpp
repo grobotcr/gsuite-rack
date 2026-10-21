@@ -1,4 +1,10 @@
 #include "MainComponent.h"
+#include "PluginPicker.h"
+#if JUCE_WINDOWS
+#include <windows.h>
+#elif JUCE_MAC
+#include <mach/mach.h>
+#endif
 
 namespace
 {
@@ -11,7 +17,7 @@ juce::String db(float level)
 }
 
 MainComponent::PluginWindow::PluginWindow(juce::AudioPluginInstance& plugin, bool generic)
-    : DocumentWindow(plugin.getName() + (generic ? " / PARAMETROS" : " / VST3"), panel, DocumentWindow::closeButton),
+    : DocumentWindow(plugin.getName() + (generic ? " / PARÁMETROS" : " / VST3"), panel, DocumentWindow::closeButton),
       processor(&plugin), genericEditor(generic)
 {
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
@@ -54,7 +60,17 @@ MainComponent::MainComponent()
     for (auto* b : { &audio, &plugins, &save, &open, &live, &stop, &clearClip,
                      &overviewTab, &rackTab, &bankA, &bankB, &diagnostics, &wavesHelp }) makeButton(*b);
     addAndMakeVisible(overview); addAndMakeVisible(safeEditors);
-    open.setButtonText(juce::String::fromUTF8("Abrir sesi\xc3\xb3n"));
+    makeButton(remoteSettings);
+    remoteSettings.onClick = [this] { showRemoteSettings(); };
+    addAndMakeVisible(cpuLabel);
+    addAndMakeVisible(cpuMeter);
+    cpuLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+   #if JUCE_WINDOWS || JUCE_MAC
+    cpuLabel.setText("CPU PC", juce::dontSendNotification);
+   #else
+    cpuLabel.setText("CPU AUDIO", juce::dontSendNotification);
+   #endif
+
     for (int col = 0; col < 16; ++col)
     {
         auto& knob = overviewGains[(size_t) col];
@@ -80,12 +96,47 @@ MainComponent::MainComponent()
         row.parameters.setTooltip("Abrir controles genéricos del plugin");
         row.edit.setTooltip("Abrir la interfaz gráfica del fabricante si Editor seguro está desactivado");
     }
+    for (int col = 0; col < 16; ++col)
+    {
+        auto& inputKnob = overviewInputGains[(size_t) col];
+        addAndMakeVisible(inputKnob);
+        inputKnob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        inputKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        inputKnob.setRange(-60.0, 12.0, 0.1);
+        inputKnob.setDoubleClickReturnValue(true, 0.0);
+        inputKnob.onValueChange = [this, col]
+        {
+            if (refreshing || !overviewMode) return;
+            engine.racks[(size_t) (bank * 16 + col)]->inputGain =
+                juce::Decibels::decibelsToGain((float) overviewInputGains[(size_t) col].getValue());
+            overview.repaint();
+        };
+    }
+    addAndMakeVisible(dockBackground);
+    addAndMakeVisible(dockTitle);
+    addAndMakeVisible(dockClose);
+    addAndMakeVisible(dockViewport);
+    dockViewport.setScrollBarsShown(true, true);
+    dockTitle.setFont(juce::Font(juce::FontOptions(17.0f, juce::Font::bold)));
+    dockTitle.setColour(juce::Label::textColourId, juce::Colours::white);
+    dockClose.onClick = [this] { closeEditors(); dockOpen = false; setOverview(true); };
+    for (int i = 0; i < RackEngine::slotCount; ++i)
+    {
+        auto& button = dockSlots[(size_t) i];
+        makeButton(button);
+        button.onClick = [this, i]
+        {
+            if (engine.racks[(size_t) selected]->slots[(size_t) i].plugin) openDock(i);
+            else choosePlugin(i);
+        };
+    }
     safeEditors.setToggleState(true, juce::dontSendNotification);
-    safeEditors.setTooltip("Evita la ventana del fabricante. PARAM siempre abre los controles genericos.");
+    safeEditors.onClick = [this] { if (dockOpen && dockSlot >= 0) openDock(dockSlot); };
+    safeEditors.setTooltip("Evita la ventana del fabricante. PARAM siempre abre los controles genéricos.");
     overviewTab.onClick = [this] { setOverview(true); };
     rackTab.onClick = [this] { setOverview(false); };
-    bankA.onClick = [this] { bank = 0; updateOverviewGains(); overview.repaint(); };
-    bankB.onClick = [this] { bank = 1; updateOverviewGains(); overview.repaint(); };
+    bankA.onClick = [this] { bank = 0; if (dockOpen) { closeEditors(); selected %= 16; rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
+    bankB.onClick = [this] { bank = 1; if (dockOpen) { closeEditors(); selected = 16 + selected % 16; rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
     diagnostics.onClick = [] { gsuite::diagnosticsFolder().startAsProcess(); };
     wavesHelp.onClick = [this] { wavesMenu(); };
     stop.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff843a47));
@@ -114,7 +165,7 @@ MainComponent::MainComponent()
     {
         if (!refreshing) { engine.racks[(size_t) selected]->name = rackName.getText(); rackList.repaint(); }
     };
-    addAndMakeVisible(mode); mode.addItem("Mono", 1); mode.addItem("Estereo", 2);
+    addAndMakeVisible(mode); mode.addItem("Mono", 1); mode.addItem("Estéreo", 2);
     mode.onChange = [this]
     {
         if (refreshing) return;
@@ -176,7 +227,7 @@ MainComponent::MainComponent()
     };
     setSize(1360, 850);
     if (gsuite::editorMarker().existsAsFile())
-        notice = "La ultima ventana VST3 no se cerro normalmente. Editor seguro activado.";
+        notice = "La última ventana VST3 no se cerró normalmente. Se activó el Editor seguro.";
     message(engine.initialise());
     updatePorts(); rackList.selectRow(0); refresh(); setOverview(true); startTimerHz(12);
 }
@@ -215,6 +266,13 @@ void MainComponent::setOverview(bool enabled)
 {
     overviewMode = enabled; overview.setVisible(enabled);
     for (auto& knob : overviewGains) knob.setVisible(enabled);
+    for (auto& knob : overviewInputGains) knob.setVisible(enabled);
+    if (!enabled) { dockOpen = false; closeEditors(); }
+    const bool showDock = enabled && dockOpen;
+    for (auto* child : { static_cast<juce::Component*>(&dockBackground), static_cast<juce::Component*>(&dockTitle),
+                         static_cast<juce::Component*>(&dockClose), static_cast<juce::Component*>(&dockViewport) })
+        child->setVisible(showDock);
+    for (auto& button : dockSlots) button.setVisible(showDock);
     if (enabled) updateOverviewGains();
     for (juce::Component* child : std::initializer_list<juce::Component*> { static_cast<juce::Component*>(&rackList), &rackName, &mode,
         &rackBypass, &mute, &gain, &rackTitle, &routingTitle, &inputLabel, &outputLabel, &gainLabel,
@@ -236,17 +294,22 @@ void MainComponent::resized()
 {
     const int right = getWidth() - 16, bottom = getHeight() - 61;
     title.setBounds(16, 9, 220, 29); subtitle.setBounds(17, 34, 420, 17);
+    remoteSettings.setBounds(right - 720, 13, 160, 30);
     audio.setBounds(right - 548, 13, 108, 30); plugins.setBounds(right - 432, 13, 135, 30);
     wavesHelp.setBounds(right - 289, 13, 100, 30);
     open.setBounds(right - 181, 13, 90, 30); save.setBounds(right - 83, 13, 83, 30);
     overviewTab.setBounds(16, 65, 130, 28); rackTab.setBounds(152, 65, 96, 28);
     bankA.setBounds(270, 65, 145, 28); bankB.setBounds(421, 65, 145, 28);
     safeEditors.setBounds(right - 290, 65, 165, 28); diagnostics.setBounds(right - 118, 65, 118, 28);
+    cpuLabel.setBounds(596, 65, 83, 28);
+    cpuMeter.setBounds(682, 69, juce::jmax(110, right - 1000), 22);
     overview.setBounds(12, 111, getWidth() - 24, getHeight() - 190);
     const float stripWidth = (float) overview.getWidth() / 16.0f;
     for (int col = 0; col < 16; ++col)
     {
         const int width = juce::jmin(44, juce::roundToInt(stripWidth) - 10);
+        overviewInputGains[(size_t) col].setBounds(overview.getX() + juce::roundToInt((col + 0.5f) * stripWidth) - width / 2,
+            overview.getY() + 99, width, 35);
         overviewGains[(size_t) col].setBounds(overview.getX() + juce::roundToInt((col + 0.5f) * stripWidth) - width / 2,
             overview.getY() + overview.getHeight() - 136, width, 43);
     }
@@ -278,6 +341,14 @@ void MainComponent::resized()
     gainLabel.setBounds(side, 442, 250, 25); gain.setBounds(side, 475, 250, 31);
     meter.setBounds(side, 534, 252, 40); latencyLabel.setBounds(side, 590, 254, 69);
     clearClip.setBounds(side, 679, 114, 28);
+    const int dockX = getWidth() - 614;
+    const int dockY = 111, dockH = getHeight() - 190;
+    dockBackground.setBounds(dockX, dockY, 600, dockH);
+    dockTitle.setBounds(dockX + 12, dockY + 12, 490, 29);
+    dockClose.setBounds(dockX + 518, dockY + 12, 72, 28);
+    for (int i = 0; i < RackEngine::slotCount; ++i)
+        dockSlots[(size_t) i].setBounds(dockX + 12, dockY + 55 + i * 52, 185, 46);
+    dockViewport.setBounds(dockX + 207, dockY + 55, 383, dockH - 67);
     status.setBounds(16, bottom, getWidth() - 415, 49);
     live.setBounds(right - 370, bottom + 6, 175, 39);
     stop.setBounds(right - 185, bottom + 6, 185, 39);
@@ -292,9 +363,14 @@ void MainComponent::updateOverviewGains()
     for (int col = 0; col < 16; ++col)
     {
         const auto& r = *engine.racks[(size_t) (bank * 16 + col)];
-        overviewGains[(size_t) col].setValue(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f),
-            juce::dontSendNotification);
-        overviewGains[(size_t) col].setTooltip("Volumen de canal " + juce::String(bank * 16 + col + 1));
+        if (!overviewGains[(size_t) col].isMouseOverOrDragging())
+            overviewGains[(size_t) col].setValue(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f),
+                juce::dontSendNotification);
+        overviewGains[(size_t) col].setTooltip("Salida del canal " + juce::String(bank * 16 + col + 1));
+        if (!overviewInputGains[(size_t) col].isMouseOverOrDragging())
+            overviewInputGains[(size_t) col].setValue(juce::Decibels::gainToDecibels(r.inputGain.load(), -60.0f),
+                juce::dontSendNotification);
+        overviewInputGains[(size_t) col].setTooltip("Entrada del canal " + juce::String(bank * 16 + col + 1));
     }
     refreshing = previous;
 }
@@ -304,7 +380,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
     g.fillAll(juce::Colour(0xff101317));
     const float cw = (float) getWidth() / 16.0f;
     const int height = getHeight();
-    const float slotHeight = juce::jlimit(28.0f, 48.0f, (height - 230.0f) / 8.0f);
+    const float slotHeight = juce::jlimit(26.0f, 42.0f, (height - 280.0f) / 8.0f);
     for (int col = 0; col < 16; ++col)
     {
         const int index = owner.bank * 16 + col;
@@ -323,10 +399,12 @@ void MainComponent::Overview::paint(juce::Graphics& g)
         auto route = [](int p) { return p < 0 ? juce::String("--") : juce::String(p + 1); };
         g.drawText("IN " + route(r.input[0]) + (r.channels == 2 ? "/" + route(r.input[1]) : ""),
             (int) x + 4, 65, (int) cw - 8, 19, juce::Justification::centred);
+        g.setColour(secondary); g.setFont(9.0f);
+        g.drawText("ENTRADA", (int) x + 3, 84, (int) cw - 6, 14, juce::Justification::centred);
         for (int slot = 0; slot < RackEngine::slotCount; ++slot)
         {
             const auto& s = r.slots[(size_t) slot];
-            const int sy = 96 + juce::roundToInt(slot * slotHeight);
+            const int sy = 144 + juce::roundToInt(slot * slotHeight);
             g.setColour(juce::Colour(s.plugin ? (s.bypass.load() ? 0xff514739 : 0xff249bc6) : 0xff1a1e24));
             g.fillRect(x + 6, (float) sy, cw - 12, slotHeight - 5);
             g.setColour(s.plugin ? juce::Colour(0xff071c26) : juce::Colour(0xff66717f));
@@ -334,22 +412,28 @@ void MainComponent::Overview::paint(juce::Graphics& g)
             g.drawFittedText(s.plugin ? s.description.name : "+", (int) x + 7, sy + 3,
                 (int) cw - 14, (int) slotHeight - 10, juce::Justification::centred, 2);
         }
-        const int meterY = 106 + juce::roundToInt(8 * slotHeight);
-        const int meterH = juce::jmax(28, height - meterY - 148);
-        auto meterBar = [&](int dx, float peak)
+        const int meterY = 150 + juce::roundToInt(8 * slotHeight);
+        const int meterH = juce::jmax(42, height - meterY - 161);
+        auto drawMeter = [&](int dx, float peak, const juce::String& label)
         {
-            const float value = juce::jlimit(0.0f, 1.0f,
-                (juce::Decibels::gainToDecibels(peak, -60.0f) + 60.0f) / 60.0f);
-            g.setColour(juce::Colour(0xff111519));
-            g.fillRect((int) x + dx, meterY, 9, meterH);
-            g.setColour(peak >= 1 ? danger : juce::Colour(0xff75cc83));
-            const int fill = juce::roundToInt(value * meterH);
-            g.fillRect((int) x + dx, meterY + meterH - fill, 9, fill);
+            const float dB = juce::Decibels::gainToDecibels(peak, -60.0f);
+            const float level = juce::jlimit(0.0f, 1.0f, (dB + 60.0f) / 60.0f);
+            g.setColour(secondary); g.setFont(9.0f);
+            g.drawText(label, (int) x + dx - 5, meterY - 15, 24, 14, juce::Justification::centred);
+            g.setColour(juce::Colour(0xff101419));
+            g.fillRect((int) x + dx, meterY, 15, meterH);
+            const int fill = juce::roundToInt(level * meterH);
+            g.setColour(peak >= 1.0f ? danger :
+                dB >= -6.0f ? juce::Colour(0xffffbc59) : juce::Colour(0xff70d390));
+            g.fillRect((int) x + dx, meterY + meterH - fill, 15, fill);
+            g.setColour(juce::Colours::white); g.setFont(9.0f);
+            g.drawFittedText(dB <= -60.0f ? "-∞" : juce::String(dB, 0),
+                (int) x + dx - 7, meterY + meterH + 2, 30, 14, juce::Justification::centred, 1);
         };
-        meterBar(juce::roundToInt(cw * 0.33f), r.inputPeak.load());
-        meterBar(juce::roundToInt(cw * 0.62f), r.outputPeak.load());
+        drawMeter(juce::roundToInt(cw * 0.24f), r.inputPeak.load(), "IN");
+        drawMeter(juce::roundToInt(cw * 0.61f), r.outputPeak.load(), "OUT");
         g.setColour(secondary); g.setFont(10.0f);
-        g.drawText("VOLUMEN", (int) x + 3, height - 147, (int) cw - 6, 13, juce::Justification::centred);
+        g.drawText("SALIDA", (int) x + 3, height - 147, (int) cw - 6, 13, juce::Justification::centred);
         g.drawText("OUT " + route(r.output[0]) + (r.channels == 2 ? "/" + route(r.output[1]) : ""),
             (int) x + 4, height - 72, (int) cw - 8, 19, juce::Justification::centred);
         g.drawText(juce::String(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), 1) + " dB",
@@ -364,26 +448,41 @@ void MainComponent::Overview::paint(juce::Graphics& g)
 void MainComponent::Overview::mouseDown(const juce::MouseEvent& e)
 {
     const int col = juce::jlimit(0, 15, e.x * 16 / juce::jmax(1, getWidth()));
-    owner.selected = owner.bank * 16 + col;
-    owner.rackList.selectRow(owner.selected);
+    const int rack = owner.bank * 16 + col;
+    owner.selected = rack;
+    owner.rackList.selectRow(rack);
     owner.refresh();
+    const auto target = localAreaToGlobal(juce::Rectangle<int>(e.x, e.y, 1, 1));
+    if (e.mods.isPopupMenu())
+    {
+        owner.showOverviewContext(rack, target);
+        return;
+    }
     if (e.y >= getHeight() - 30)
     {
-        auto& r = *owner.engine.racks[(size_t) owner.selected];
+        auto& r = *owner.engine.racks[(size_t) rack];
         r.mute = !r.mute.load(); repaint(); return;
     }
-    owner.setOverview(false);
-    if (e.y >= 96)
+    if (e.y >= 60 && e.y < 85)
     {
-        const float sh = juce::jlimit(28.0f, 48.0f, (getHeight() - 230.0f) / 8.0f);
-        const int slot = (int) ((e.y - 96) / sh);
-        if (slot >= 0 && slot < RackEngine::slotCount)
-        {
-            if (owner.engine.racks[(size_t) owner.selected]->slots[(size_t) slot].plugin)
-                owner.openEditor(slot);
-            else owner.choosePlugin(slot);
-        }
+        owner.showOverviewRouting(rack, true, target);
+        return;
     }
+    if (e.y >= getHeight() - 77 && e.y < getHeight() - 49)
+    {
+        owner.showOverviewRouting(rack, false, target);
+        return;
+    }
+    const float slotHeight = juce::jlimit(26.0f, 42.0f, (getHeight() - 280.0f) / 8.0f);
+    if (e.y >= 144 && e.y < 144 + juce::roundToInt(RackEngine::slotCount * slotHeight))
+    {
+        const int slot = juce::jlimit(0, RackEngine::slotCount - 1, (int) ((e.y - 144) / slotHeight));
+        if (owner.engine.racks[(size_t) rack]->slots[(size_t) slot].plugin)
+            owner.openDock(slot);
+        else owner.choosePlugin(slot);
+        return;
+    }
+    owner.openDock(-1);
 }
 
 void MainComponent::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool isSelected)
@@ -441,6 +540,7 @@ void MainComponent::refresh()
         row.bypass.setToggleState(slot.bypass.load(), juce::dontSendNotification);
     }
     rackList.repaint(); overview.repaint(); refreshing = false;
+    if (dockOpen && overviewMode) updateDock();
     if (overviewMode) updateOverviewGains();
 }
 
@@ -461,7 +561,72 @@ void MainComponent::timerCallback()
         wavesScan.reset(); wavesHelp.setButtonText("Waves / CLA"); refresh();
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Resultado Waves / WaveShell", report);
     }
+    if (const int request = midiRemote.takeSelectedRack(); request >= 0)
+    {
+        selected = request;
+        bank = request / 16;
+        rackList.selectRow(request);
+        refresh();
+        if (dockOpen && overviewMode) openDock(-1);
+    }
     overview.repaint();
+    if (++cpuTick >= 6)
+    {
+        cpuTick = 0;
+       #if JUCE_WINDOWS
+        FILETIME idle {}, kernel {}, user {};
+        if (GetSystemTimes(&idle, &kernel, &user))
+        {
+            auto value = [](const FILETIME& time) -> juce::uint64
+            {
+                return (static_cast<juce::uint64>(time.dwHighDateTime) << 32)
+                       | static_cast<juce::uint64>(time.dwLowDateTime);
+            };
+            const auto nowIdle = value(idle);
+            const auto nowTotal = value(kernel) + value(user);
+            if (lastTotalTime != 0 && nowTotal > lastTotalTime && nowIdle >= lastIdleTime)
+                cpuMeterValue = juce::jlimit(0.0, 1.0, 1.0 -
+                    (double) (nowIdle - lastIdleTime) / (double) (nowTotal - lastTotalTime));
+            lastIdleTime = nowIdle;
+            lastTotalTime = nowTotal;
+        }
+       #elif JUCE_MAC
+        host_cpu_load_info_data_t sample {};
+        mach_msg_type_number_t count = HOST_CPU_LOAD_INFO_COUNT;
+        if (host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO,
+                            reinterpret_cast<host_info_t>(&sample), &count) == KERN_SUCCESS)
+        {
+            juce::uint64 totalDelta = 0, idleDelta = 0;
+            for (int state = 0; state < 4; ++state)
+            {
+                const auto now = static_cast<juce::uint32>(sample.cpu_ticks[state]);
+                const auto delta = static_cast<juce::uint32>(now - lastMacCpuTicks[(size_t) state]);
+                if (hasMacCpuSample)
+                {
+                    totalDelta += delta;
+                    if (state == CPU_STATE_IDLE) idleDelta = delta;
+                }
+                lastMacCpuTicks[(size_t) state] = now;
+            }
+            hasMacCpuSample = true;
+            if (totalDelta != 0)
+                cpuMeterValue = juce::jlimit(0.0, 1.0,
+                                            1.0 - (double) idleDelta / (double) totalDelta);
+        }
+       #else
+        cpuMeterValue = juce::jlimit(0.0, 1.0, engine.cpu.load());
+       #endif
+        cpuMeter.repaint();
+        if (midiRemote.active())
+        {
+            if (overviewMode) updateOverviewGains();
+            if (!gain.isMouseOverOrDragging())
+                gain.setValue(juce::Decibels::gainToDecibels(
+                    engine.racks[(size_t) selected]->gain.load(), -60.0f), juce::dontSendNotification);
+            mute.setToggleState(engine.racks[(size_t) selected]->mute.load(), juce::dontSendNotification);
+            rackBypass.setToggleState(engine.racks[(size_t) selected]->bypass.load(), juce::dontSendNotification);
+        }
+    }
     const bool active = engine.isArmed();
     live.setButtonText(active ? "AUDIO ACTIVO" : "ACTIVAR AUDIO");
     auto& r = *engine.racks[(size_t) selected];
@@ -519,7 +684,7 @@ void MainComponent::showAudio()
 void MainComponent::showPlugins()
 {
     engine.disarm();
-    if (wavesScan) { message("Espera a que termine la busqueda de Waves."); return; }
+    if (wavesScan) { message("Espera a que termine la búsqueda de Waves."); return; }
     if (pluginPanel) { pluginPanel->toFront(true); return; }
     auto* list = new juce::PluginListComponent(engine.formats, engine.knownPlugins,
         engine.dataFolder().getChildFile("scan-dead-man.txt"), nullptr, false);
@@ -536,19 +701,213 @@ void MainComponent::showPlugins()
 
 void MainComponent::choosePlugin(int slot)
 {
-    const auto list = engine.knownPlugins.getTypes();
-    if (list.isEmpty()) { showPlugins(); return; }
-    juce::PopupMenu menu;
-    for (int i = 0; i < list.size(); ++i)
-        menu.addItem(i + 1, list[i].manufacturerName + " / " + list[i].name);
-    juce::Component::SafePointer<MainComponent> safe(this);
+    const auto types = engine.knownPlugins.getTypes();
+    if (types.isEmpty()) { showPlugins(); return; }
     const int rack = selected;
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(rows[(size_t) slot].choose),
-        [safe, list, rack, slot](int choice)
+    juce::Component::SafePointer<MainComponent> safe(this);
+    auto picker = std::make_unique<GsuitePluginPicker>(types,
+        [safe, rack, slot](const juce::PluginDescription& desc)
         {
-            if (!safe || choice <= 0 || choice > list.size()) return;
-            safe->closeEditors(); safe->message(safe->engine.loadPlugin(rack, slot, list[choice - 1]));
+            if (!safe) return;
+            safe->closeEditors();
+            const auto error = safe->engine.loadPlugin(rack, slot, desc);
+            safe->selected = rack;
+            safe->bank = rack / 16;
+            safe->rackList.selectRow(rack);
+            safe->message(error);
             safe->refresh();
+            if (error.isEmpty() && safe->overviewMode) safe->openDock(slot);
+        });
+    juce::Rectangle<int> anchor;
+    if (overviewMode)
+    {
+        const int col = rack % 16;
+        const float slotHeight = juce::jlimit(26.0f, 42.0f, (overview.getHeight() - 280.0f) / 8.0f);
+        anchor = overview.localAreaToGlobal(juce::Rectangle<int>(
+            juce::roundToInt(col * overview.getWidth() / 16.0f),
+            144 + juce::roundToInt(slot * slotHeight), juce::jmax(20, overview.getWidth() / 16), 35));
+    }
+    else anchor = rows[(size_t) slot].choose.getScreenBounds();
+    auto* pickerPtr = picker.get();
+    juce::CallOutBox::launchAsynchronously(std::move(picker), anchor, nullptr);
+    pickerPtr->focusSearch();
+}
+
+void MainComponent::updateDock()
+{
+    if (!dockOpen || !overviewMode) return;
+    const auto& rack = *engine.racks[(size_t) selected];
+    dockTitle.setText("CANAL " + juce::String(selected + 1) + "  ·  " + rack.name,
+                      juce::dontSendNotification);
+    for (int i = 0; i < RackEngine::slotCount; ++i)
+    {
+        const auto& slot = rack.slots[(size_t) i];
+        auto& button = dockSlots[(size_t) i];
+        button.setButtonText(juce::String(i + 1) + "  " +
+            (slot.plugin ? slot.description.name : "+ Añadir plugin"));
+        button.setColour(juce::TextButton::buttonColourId,
+            i == dockSlot ? juce::Colour(0xff386486) : juce::Colour(0xff303942));
+    }
+}
+
+void MainComponent::openDock(int slot)
+{
+    jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
+    dockOpen = true;
+    closeEditors();
+    setOverview(true);
+    dockSlot = slot;
+    if (slot >= 0 && slot < RackEngine::slotCount)
+    {
+        if (auto* plugin = engine.racks[(size_t) selected]->slots[(size_t) slot].plugin.get())
+        {
+            gsuite::log("DOCK begin: " + plugin->getName());
+            try
+            {
+                juce::AudioProcessorEditor* editor = nullptr;
+                if (!safeEditors.getToggleState() && plugin->hasEditor())
+                {
+                    gsuite::editorMarker().replaceWithText(plugin->getName());
+                    editor = plugin->createEditorIfNeeded();
+                }
+                if (!editor)
+                {
+                    gsuite::editorMarker().deleteFile();
+                    editor = new juce::GenericAudioProcessorEditor(*plugin);
+                }
+                dockViewport.setViewedComponent(editor, true);
+                gsuite::log("DOCK opened: " + plugin->getName());
+            }
+            catch (...)
+            {
+                gsuite::log("DOCK editor exception: " + plugin->getName());
+                safeEditors.setToggleState(true, juce::dontSendNotification);
+                gsuite::editorMarker().deleteFile();
+                dockViewport.setViewedComponent(new juce::GenericAudioProcessorEditor(*plugin), true);
+                message("La interfaz del fabricante falló. Se abrieron los controles seguros.");
+            }
+        }
+    }
+    updateDock();
+}
+
+void MainComponent::showOverviewRouting(int rackIndex, bool input, juce::Rectangle<int> target)
+{
+    auto* device = engine.deviceManager.getCurrentAudioDevice();
+    if (!device)
+    {
+        message("Selecciona primero el dispositivo de audio.");
+        return;
+    }
+    const auto names = input ? device->getInputChannelNames() : device->getOutputChannelNames();
+    const auto& rack = *engine.racks[(size_t) rackIndex];
+    juce::PopupMenu menu;
+    for (int side = 0; side < rack.channels; ++side)
+    {
+        juce::PopupMenu ports;
+        const int current = input ? rack.input[(size_t) side] : rack.output[(size_t) side];
+        ports.addItem(100 + side * 100, "Sin conectar", true, current == -1);
+        for (int port = 0; port < names.size() && port < 98; ++port)
+            ports.addItem(101 + side * 100 + port,
+                juce::String(port + 1) + " · " + names[port], true, current == port);
+        menu.addSubMenu(juce::String(input ? "Entrada " : "Salida ") +
+            (side == 0 ? "L" : "R"), ports);
+    }
+    juce::Component::SafePointer<MainComponent> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(target),
+        [safe, rackIndex, input](int chosen)
+        {
+            if (!safe || chosen < 100) return;
+            const int side = (chosen - 100) / 100;
+            const int port = (chosen - 100) % 100 - 1;
+            auto* currentDevice = safe->engine.deviceManager.getCurrentAudioDevice();
+            if (!currentDevice) return;
+            const auto actualNames = input ? currentDevice->getInputChannelNames()
+                                           : currentDevice->getOutputChannelNames();
+            if (port >= actualNames.size()) return;
+            if (side < 0 || side >= safe->engine.racks[(size_t) rackIndex]->channels) return;
+            safe->engine.disarm();
+            {
+                const juce::ScopedLock guard(safe->engine.lock);
+                auto& route = input ? safe->engine.racks[(size_t) rackIndex]->input
+                                    : safe->engine.racks[(size_t) rackIndex]->output;
+                route[(size_t) side] = port;
+            }
+            safe->refresh();
+        });
+}
+
+void MainComponent::showOverviewContext(int rackIndex, juce::Rectangle<int> target)
+{
+    juce::PopupMenu menu;
+    menu.addItem(1, "Copiar plugins de este canal");
+    menu.addItem(2, "Pegar plugins en este canal", hasCopiedChain);
+    menu.addSeparator();
+    menu.addItem(3, "Editar entradas...");
+    menu.addItem(4, "Editar salidas...");
+    juce::Component::SafePointer<MainComponent> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(target),
+        [safe, rackIndex, target](int action)
+        {
+            if (!safe) return;
+            if (action == 1)
+            {
+                const auto error = safe->engine.copyPluginChain(rackIndex, safe->copiedChain);
+                safe->hasCopiedChain = error.isEmpty();
+                safe->message(error);
+            }
+            if (action == 2 && safe->hasCopiedChain)
+            {
+                safe->closeEditors();
+                safe->message(safe->engine.pastePluginChain(rackIndex, safe->copiedChain));
+                safe->refresh();
+            }
+            if (action == 3 || action == 4)
+                safe->showOverviewRouting(rackIndex, action == 3, target);
+        });
+}
+
+void MainComponent::showRemoteSettings()
+{
+    juce::PopupMenu menu;
+    const auto available = juce::MidiInput::getAvailableDevices();
+    menu.addItem(1, "Desactivar control MIDI", midiRemote.active());
+    menu.addSeparator();
+    for (int i = 0; i < available.size(); ++i)
+        menu.addItem(i + 10, available[i].name, true,
+                     midiRemote.active() && available[i].name == midiRemote.getName());
+    if (available.isEmpty())
+        menu.addItem(2, "No hay entradas MIDI disponibles", false);
+    menu.addSeparator();
+    menu.addItem(3, "Ver guía de Mixing Station");
+    juce::Component::SafePointer<MainComponent> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(remoteSettings),
+        [safe, available](int choice)
+        {
+            if (!safe) return;
+            if (choice == 1)
+            {
+                safe->midiRemote.stop();
+                safe->remoteSettings.setButtonText("Ajustes / MIDI");
+            }
+            else if (choice >= 10 && choice - 10 < available.size())
+            {
+                const auto error = safe->midiRemote.start(available[choice - 10].identifier);
+                safe->message(error);
+                safe->remoteSettings.setButtonText(error.isEmpty() ? "MIDI activo" : "Ajustes / MIDI");
+            }
+            else if (choice == 3)
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,
+                    "Control desde Mixing Station",
+                    "Selecciona una entrada MIDI conectada a Mixing Station. En Mixing Station, "
+                    "asigna acciones MIDI > Send/Receive a controles de una vista personalizada.\n\n"
+                    "CC 0-31 identifican los canales 1-32 de GSUITE. Canal MIDI 1: volumen de entrada. "
+                    "Canal MIDI 2: volumen de salida. Canal MIDI 3: mute (valor 64-127 = activo). "
+                    "Canal MIDI 4: bypass del rack (valor 64-127 = activo). "
+                    "Canal MIDI 5, CC 0: seleccionar canal (valor 0-31).\n\n"
+                    "Los faders usan valores 0-127 para -60 a +12 dB. "
+                    "La entrada MIDI debe llegar al PC que ejecuta GSUITE RACK. "
+                    "La consola permanece conectada a Mixing Station por su método habitual.");
         });
 }
 
@@ -588,10 +947,10 @@ void MainComponent::explainWaves()
         "C:\\Program Files\\Common Files\\VST3\n\n"
         "La carpeta C:\\Program Files (x86)\\Waves\\Plug-Ins V15 contiene los componentes internos. "
         "No se cargan directamente como VST3. Si WaveShell pide localizar los plugins, indica esa carpeta.\n\n"
-        "En Escanear VST3 > Opciones, vuelve a buscar VST3 y reintenta los archivos excluidos si una busqueda anterior fallo. "
-        "Elige la variante Mono o Stereo que coincida con el rack. Comprueba la activacion en Waves Central.\n\n"
-        "Editor seguro abre los parametros sin la interfaz del fabricante. Desactivalo para probar la ventana original. "
-        "Diagnostico abre la carpeta del registro diagnostico.log.");
+        "En Escanear VST3 > Opciones, vuelve a buscar VST3 y reintenta los archivos excluidos si una búsqueda anterior falló. "
+        "Elige la variante Mono o Stereo que coincida con el rack. Comprueba la activación en Waves Central.\n\n"
+        "Editor seguro abre los parámetros sin la interfaz del fabricante. Desactívalo para probar la ventana original. "
+        "Diagnóstico abre la carpeta del registro diagnostico.log.");
 }
 
 void MainComponent::session(bool saving)
