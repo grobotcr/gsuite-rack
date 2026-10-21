@@ -20,10 +20,10 @@ public:
         juce::String name;
         int channels = 1;
         std::array<int, 2> input { -1, -1 }, output { -1, -1 };
-        std::atomic<float> gain { 1.0f }, inputPeak { 0 }, outputPeak { 0 };
+        std::atomic<float> gain { 1.0f }, inputGain { 1.0f }, inputPeak { 0 }, outputPeak { 0 };
         std::atomic<int> latencySamples { 0 };
         std::atomic<bool> bypass { false }, mute { false };
-        juce::SmoothedValue<float> smoothedGain;
+        juce::SmoothedValue<float> smoothedGain, smoothedInputGain;
         std::array<Slot, slotCount> slots;
         juce::AudioBuffer<float> buffer;
     };
@@ -52,6 +52,19 @@ public:
     juce::String loadPlugin(int rack, int slot, const juce::PluginDescription&);
     void removePlugin(int rack, int slot);
     void movePlugin(int rack, int from, int to);
+    struct ChainSlot
+    {
+        juce::PluginDescription description;
+        juce::MemoryBlock state;
+        bool bypass = false;
+        bool present = false;
+    };
+    struct ChainSnapshot
+    {
+        std::array<ChainSlot, slotCount> slots;
+    };
+    juce::String copyPluginChain(int rack, ChainSnapshot&);
+    juce::String pastePluginChain(int rack, const ChainSnapshot&);
     juce::String setChannels(int rack, int channels);
     juce::String saveSession(const juce::File&);
     juce::String loadSession(const juce::File&);
