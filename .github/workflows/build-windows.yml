@@ -1,8 +1,8 @@
-name: GSUITE RACK - Windows x64
+name: G-RACK - Windows x64
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, work/mac-overview-parity]
     paths:
       - Source/**
       - tests/**
@@ -30,14 +30,14 @@ jobs:
         run: ./Compilar-Windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: GSUITE-RACK-Windows-x64-0.4-Prueba
-          path: dist/GSUITE-RACK-Windows-0.4-Prueba.zip
+          name: G-RACK-Windows-x64-0.4-Prueba
+          path: dist/G-RACK-Windows-0.4-Prueba.zip
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: GSUITE-RACK-0.4-Interfaz
-          path: build-windows/GSUITE-RACK-0.4-Overview.png
+          name: G-RACK-0.4-Interfaz
+          path: build-windows/G-RACK-0.4-Overview.png
           if-no-files-found: error
           retention-days: 30
       - name: Collect diagnostics
@@ -52,6 +52,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: GSUITE-RACK-0.4-Diagnostico-Pruebas
+          name: G-RACK-0.4-Diagnostico-Pruebas
           path: test-diagnostics
           retention-days: 14
