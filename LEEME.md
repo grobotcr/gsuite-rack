@@ -1,4 +1,4 @@
-# GSUITE RACK — Mac Alpha 0.2
+# GSUITE RACK — macOS 0.4 (código listo para revisión)
 
 Proyecto nativo de un host VST3 para audio en vivo. Este paquete contiene el
 código fuente y el proceso de compilación; **no contiene una aplicación .app ya
@@ -12,6 +12,13 @@ compilada**. No ha sido ejecutado ni probado con hardware de audio en macOS.
   de probar.
 - Ventanas originales de plugins o editor genérico cuando no hay interfaz.
 - Selección independiente de entradas y salidas físicas por rack.
+- En Overview: 32 canales en dos bancos, búsqueda de VST3 agrupados por función,
+  editor de plugin en panel lateral, rutas L/R, controles separados de entrada
+  y salida y medidores de señal para ambas etapas.
+- Menú contextual de Overview para copiar y pegar cadenas de efectos entre racks.
+- Indicador de CPU del sistema para macOS.
+- Control MIDI opcional desde acciones MIDI personalizadas de Mixing Station;
+  requiere un puerto MIDI configurado. No es integración nativa ProLink.
 - Medidores por rack, ganancia con suavizado, mute y bypass por rack/plugin.
 - Medidor de la suma de salidas y aviso de CLIP que permanece hasta borrarlo.
 - Reordenar plugins con las flechas arriba/abajo sin volver a cargarlos.
@@ -47,10 +54,10 @@ compilación, no una matriz de sistemas ya verificada.
 
 Si compila y pasan las pruebas, Finder mostrará `GSUITE RACK.app` dentro de
 `build-mac/GSuiteRack_artefacts/Release/`. El ZIP de la app se crea en `dist/`.
-El script firma localmente de forma ad-hoc; no genera un instalador notarizado.
+El ZIP no está firmado por un desarrollador Apple ni notarizado; macOS puede pedir autorización para abrirlo.
 Un fallo de compilación debe corregirse antes de continuar con pruebas de audio.
 
-También se incluye un workflow de GitHub Actions para compilar y guardar el
+También se incluye un workflow manual de GitHub Actions para compilar y guardar el
 paquete en un runner Mac. Está preparado pero no ha sido ejecutado. Para usarlo,
 el contenido de esta carpeta debe estar en la raíz de un repositorio GitHub.
 No se ha creado ni publicado un repositorio automáticamente.
@@ -91,16 +98,16 @@ de la consola.
 
 ## Límites actuales
 
-- Alpha sin aplicación compilada/enlazada ni pruebas de audio, carga o latencia.
-  Las pruebas C++ de ruteo sí se ejecutaron en Linux y los cuatro archivos C++
-  del host pasaron comprobación de sintaxis contra JUCE 8.0.6; véase VERIFICACION.md.
+- Código macOS 0.4 sin aplicación compilada/enlazada ni pruebas de audio, carga o latencia.
+  Se ha comprobado sintaxis del código común contra JUCE 8.0.12 en Linux; la rama de
+  las API de macOS y el paquete universal requieren un Mac para verificarse.
 - No promete la estabilidad ni todas las funciones de SuperRack Performer.
 - El escaneo se implementa en procesos auxiliares. La ejecución de los plugins
   cargados sigue dentro del proceso del host: un plugin que falle durante el
   procesamiento puede cerrar la app. No hay redundancia ni recuperación de audio
   automática. No se ha probado todavía el aislamiento del escaneo en macOS.
 - Sin compensación de latencia entre racks, sidechain externo, instrumentos,
-  MIDI, sincronización de tempo del host, buses surround, snapshots instantáneos
+  MIDI de plugins, sincronización de tempo del host, buses surround, snapshots instantáneos
   ni redundancia.
 - El bypass no compensa latencia y puede producir cambios audibles; no es un
   bypass físico ni una conmutación garantizada sin clics.
