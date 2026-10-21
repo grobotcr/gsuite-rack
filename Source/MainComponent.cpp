@@ -81,7 +81,7 @@ MainComponent::MainComponent()
         knob.setDoubleClickReturnValue(true, 0.0);
         knob.onValueChange = [this, col]
         {
-            if (refreshing || !overviewMode) return;
+            if (refreshing || !overviewMode || col >= visibleColumns()) return;
             engine.racks[(size_t) (bank * 16 + col)]->gain =
                 juce::Decibels::decibelsToGain((float) overviewGains[(size_t) col].getValue());
             overview.repaint();
@@ -106,7 +106,7 @@ MainComponent::MainComponent()
         inputKnob.setDoubleClickReturnValue(true, 0.0);
         inputKnob.onValueChange = [this, col]
         {
-            if (refreshing || !overviewMode) return;
+            if (refreshing || !overviewMode || col >= visibleColumns()) return;
             engine.racks[(size_t) (bank * 16 + col)]->inputGain =
                 juce::Decibels::decibelsToGain((float) overviewInputGains[(size_t) col].getValue());
             overview.repaint();
@@ -136,7 +136,7 @@ MainComponent::MainComponent()
     overviewTab.onClick = [this] { setOverview(true); };
     rackTab.onClick = [this] { setOverview(false); };
     bankA.onClick = [this] { bank = 0; if (dockOpen) { closeEditors(); selected %= 16; rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
-    bankB.onClick = [this] { bank = 1; if (dockOpen) { closeEditors(); selected = 16 + selected % 16; rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
+    bankB.onClick = [this] { if (engine.getActiveRackCount() <= 16) return; bank = 1; if (dockOpen) { closeEditors(); selected = juce::jmin(engine.getActiveRackCount() - 1, 16 + selected % 16); rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
     diagnostics.onClick = [] { gsuite::diagnosticsFolder().startAsProcess(); };
     wavesHelp.onClick = [this] { wavesMenu(); };
     stop.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff843a47));
@@ -153,7 +153,27 @@ MainComponent::MainComponent()
     subtitle.setText("VST3 LIVE HOST  /  MAC EDITION  /  ALPHA 0.4", juce::dontSendNotification);
    #endif
     subtitle.setFont(juce::Font(juce::FontOptions(12.0f)));
-    rackTitle.setText("32 RACKS", juce::dontSendNotification);
+    addAndMakeVisible(rackCountSelector);
+    for (int count : { 8, 16, 24, 32 })
+        rackCountSelector.addItem(juce::String(count) + " canales", count);
+    rackCountSelector.setSelectedId(engine.getActiveRackCount(), juce::dontSendNotification);
+    rackCountSelector.setTooltip("Cantidad de canales activos. Los demás conservan sus ajustes.");
+    rackCountSelector.onChange = [this]
+    {
+        const int count = rackCountSelector.getSelectedId();
+        if (!engine.setActiveRackCount(count)) return;
+        closeEditors();
+        dockOpen = false;
+        bank = juce::jmin(bank, (count - 1) / 16);
+        selected = juce::jmin(selected, count - 1);
+        rackList.updateContent();
+        rackList.selectRow(selected);
+        updateRackCountControls();
+        refresh();
+        setOverview(overviewMode);
+        notice = "Canales activos: " + juce::String(count) + ". Audio silenciado; revisa rutas y reactívalo.";
+    };
+    rackTitle.setText("32 CANALES", juce::dontSendNotification);
     routingTitle.setText("PATCH / RUTEO", juce::dontSendNotification);
     inputLabel.setText("Entradas L / R", juce::dontSendNotification);
     outputLabel.setText("Salidas L / R", juce::dontSendNotification);
@@ -286,7 +306,7 @@ void MainComponent::setOverview(bool enabled)
             child->setVisible(!enabled);
     overviewTab.setColour(juce::TextButton::buttonColourId, enabled ? juce::Colour(0xff386486) : panel);
     rackTab.setColour(juce::TextButton::buttonColourId, !enabled ? juce::Colour(0xff386486) : panel);
-    bankA.setVisible(enabled); bankB.setVisible(enabled);
+    bankA.setVisible(enabled); bankB.setVisible(enabled && engine.getActiveRackCount() > 16);
     resized(); repaint();
 }
 
@@ -294,6 +314,7 @@ void MainComponent::resized()
 {
     const int right = getWidth() - 16, bottom = getHeight() - 61;
     title.setBounds(16, 9, 220, 29); subtitle.setBounds(17, 34, 420, 17);
+    rackCountSelector.setBounds(270, 13, 132, 30);
     remoteSettings.setBounds(right - 720, 13, 160, 30);
     audio.setBounds(right - 548, 13, 108, 30); plugins.setBounds(right - 432, 13, 135, 30);
     wavesHelp.setBounds(right - 289, 13, 100, 30);
@@ -304,8 +325,8 @@ void MainComponent::resized()
     cpuLabel.setBounds(596, 65, 83, 28);
     cpuMeter.setBounds(682, 69, juce::jmax(110, right - 1000), 22);
     overview.setBounds(12, 111, getWidth() - 24, getHeight() - 190);
-    const float stripWidth = (float) overview.getWidth() / 16.0f;
-    for (int col = 0; col < 16; ++col)
+    const float stripWidth = (float) overview.getWidth() / (float) visibleColumns();
+    for (int col = 0; col < visibleColumns(); ++col)
     {
         const int width = juce::jmin(44, juce::roundToInt(stripWidth) - 10);
         overviewInputGains[(size_t) col].setBounds(overview.getX() + juce::roundToInt((col + 0.5f) * stripWidth) - width / 2,
@@ -354,14 +375,42 @@ void MainComponent::resized()
     stop.setBounds(right - 185, bottom + 6, 185, 39);
 }
 
+void MainComponent::updateRackCountControls()
+{
+    const int count = engine.getActiveRackCount();
+    if (bank * 16 >= count) bank = 0;
+    rackCountSelector.setSelectedId(count, juce::dontSendNotification);
+    rackTitle.setText(juce::String(count) + " CANALES", juce::dontSendNotification);
+    bankA.setButtonText("CANALES 01-" + juce::String(juce::jmin(16, count)).paddedLeft('0', 2));
+    bankB.setButtonText("CANALES 17-" + juce::String(count).paddedLeft('0', 2));
+    bankB.setVisible(overviewMode && count > 16);
+    rackList.updateContent();
+    resized();
+    updateOverviewGains();
+    overview.repaint();
+}
+
 void MainComponent::updateOverviewGains()
 {
+    const float stripWidth = (float) overview.getWidth() / (float) visibleColumns();
+    for (int col = 0; col < visibleColumns(); ++col)
+    {
+        const int width = juce::jmin(44, juce::roundToInt(stripWidth) - 10);
+        overviewInputGains[(size_t) col].setBounds(overview.getX() + juce::roundToInt((col + 0.5f) * stripWidth) - width / 2,
+            overview.getY() + 99, width, 35);
+        overviewGains[(size_t) col].setBounds(overview.getX() + juce::roundToInt((col + 0.5f) * stripWidth) - width / 2,
+            overview.getY() + overview.getHeight() - 136, width, 43);
+    }
     bankA.setColour(juce::TextButton::buttonColourId, bank == 0 ? juce::Colour(0xff386486) : panel);
     bankB.setColour(juce::TextButton::buttonColourId, bank == 1 ? juce::Colour(0xff386486) : panel);
     const bool previous = refreshing;
     refreshing = true;
     for (int col = 0; col < 16; ++col)
     {
+        const bool visible = overviewMode && col < visibleColumns();
+        overviewGains[(size_t) col].setVisible(visible);
+        overviewInputGains[(size_t) col].setVisible(visible);
+        if (!visible) continue;
         const auto& r = *engine.racks[(size_t) (bank * 16 + col)];
         if (!overviewGains[(size_t) col].isMouseOverOrDragging())
             overviewGains[(size_t) col].setValue(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f),
@@ -378,10 +427,10 @@ void MainComponent::updateOverviewGains()
 void MainComponent::Overview::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colour(0xff101317));
-    const float cw = (float) getWidth() / 16.0f;
+    const float cw = (float) getWidth() / (float) owner.visibleColumns();
     const int height = getHeight();
     const float slotHeight = juce::jlimit(26.0f, 42.0f, (height - 280.0f) / 8.0f);
-    for (int col = 0; col < 16; ++col)
+    for (int col = 0; col < owner.visibleColumns(); ++col)
     {
         const int index = owner.bank * 16 + col;
         const auto& r = *owner.engine.racks[(size_t) index];
@@ -447,7 +496,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
 
 void MainComponent::Overview::mouseDown(const juce::MouseEvent& e)
 {
-    const int col = juce::jlimit(0, 15, e.x * 16 / juce::jmax(1, getWidth()));
+    const int col = juce::jlimit(0, owner.visibleColumns() - 1, e.x * owner.visibleColumns() / juce::jmax(1, getWidth()));
     const int rack = owner.bank * 16 + col;
     owner.selected = rack;
     owner.rackList.selectRow(rack);
@@ -495,7 +544,7 @@ void MainComponent::paintListBoxItem(int row, juce::Graphics& g, int width, int 
 
 void MainComponent::selectedRowsChanged(int row)
 {
-    if (row >= 0 && row < RackEngine::rackCount) { selected = row; refresh(); }
+    if (row >= 0 && row < engine.getActiveRackCount()) { selected = row; refresh(); }
 }
 
 void MainComponent::updatePorts()
@@ -561,7 +610,7 @@ void MainComponent::timerCallback()
         wavesScan.reset(); wavesHelp.setButtonText("Waves / CLA"); refresh();
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Resultado Waves / WaveShell", report);
     }
-    if (const int request = midiRemote.takeSelectedRack(); request >= 0)
+    if (const int request = midiRemote.takeSelectedRack(); request >= 0 && request < engine.getActiveRackCount())
     {
         selected = request;
         bank = request / 16;
@@ -708,7 +757,7 @@ void MainComponent::choosePlugin(int slot)
     auto picker = std::make_unique<GsuitePluginPicker>(types,
         [safe, rack, slot](const juce::PluginDescription& desc)
         {
-            if (!safe) return;
+            if (!safe || rack >= safe->engine.getActiveRackCount()) return;
             safe->closeEditors();
             const auto error = safe->engine.loadPlugin(rack, slot, desc);
             safe->selected = rack;
@@ -724,8 +773,8 @@ void MainComponent::choosePlugin(int slot)
         const int col = rack % 16;
         const float slotHeight = juce::jlimit(26.0f, 42.0f, (overview.getHeight() - 280.0f) / 8.0f);
         anchor = overview.localAreaToGlobal(juce::Rectangle<int>(
-            juce::roundToInt(col * overview.getWidth() / 16.0f),
-            144 + juce::roundToInt(slot * slotHeight), juce::jmax(20, overview.getWidth() / 16), 35));
+            juce::roundToInt(col * overview.getWidth() / (float) visibleColumns()),
+            144 + juce::roundToInt(slot * slotHeight), juce::jmax(20, overview.getWidth() / visibleColumns()), 35));
     }
     else anchor = rows[(size_t) slot].choose.getScreenBounds();
     auto* pickerPtr = picker.get();
@@ -817,7 +866,7 @@ void MainComponent::showOverviewRouting(int rackIndex, bool input, juce::Rectang
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(target),
         [safe, rackIndex, input](int chosen)
         {
-            if (!safe || chosen < 100) return;
+            if (!safe || chosen < 100 || rackIndex >= safe->engine.getActiveRackCount()) return;
             const int side = (chosen - 100) / 100;
             const int port = (chosen - 100) % 100 - 1;
             auto* currentDevice = safe->engine.deviceManager.getCurrentAudioDevice();
@@ -849,7 +898,7 @@ void MainComponent::showOverviewContext(int rackIndex, juce::Rectangle<int> targ
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(target),
         [safe, rackIndex, target](int action)
         {
-            if (!safe) return;
+            if (!safe || rackIndex >= safe->engine.getActiveRackCount()) return;
             if (action == 1)
             {
                 const auto error = safe->engine.copyPluginChain(rackIndex, safe->copiedChain);
@@ -968,7 +1017,15 @@ void MainComponent::session(bool saving)
         const auto f = saving && fc.getResult().getFileExtension().isEmpty()
             ? fc.getResult().withFileExtension("gsrack") : fc.getResult();
         const auto result = saving ? safe->engine.saveSession(f) : safe->engine.loadSession(f);
-        safe->message(result); safe->refresh();
+        safe->message(result);
+        if (!saving && result.isEmpty())
+        {
+            safe->bank = juce::jmin(safe->bank, (safe->engine.getActiveRackCount() - 1) / 16);
+            safe->selected = juce::jmin(safe->selected, safe->engine.getActiveRackCount() - 1);
+            safe->updateRackCountControls();
+            safe->rackList.selectRow(safe->selected);
+        }
+        safe->refresh();
     });
 }
 
