@@ -1,6 +1,7 @@
 #pragma once
 #include "Engine.h"
 #include "WaveShellScan.h"
+#include "MidiRemote.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class MainComponent final : public juce::Component, private juce::Timer,
@@ -40,12 +41,31 @@ private:
         MainComponent& owner;
     };
     RackEngine engine;
+    GsuiteMidiRemote midiRemote { engine };
     Overview overview { *this };
-    std::array<juce::Slider, 16> overviewGains;
+    std::array<juce::Slider, 16> overviewGains, overviewInputGains;
+    class DockBackground final : public juce::Component
+    {
+        void paint(juce::Graphics& g) override
+        {
+            g.fillAll(juce::Colour(0xff1b222a));
+            g.setColour(juce::Colour(0xff49799d));
+            g.drawRect(getLocalBounds(), 2);
+        }
+    };
+    DockBackground dockBackground;
+    juce::Label dockTitle;
+    juce::TextButton dockClose { "Cerrar" };
+    std::array<juce::TextButton, RackEngine::slotCount> dockSlots;
+    juce::Viewport dockViewport { "Editor del plugin" };
+    bool dockOpen = false;
+    int dockSlot = -1;
+    RackEngine::ChainSnapshot copiedChain;
+    bool hasCopiedChain = false;
     void updateOverviewGains();
     juce::TextButton overviewTab { "OVERVIEW" }, rackTab { "RACK" },
-        bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { "Diagnostico" },
-        wavesHelp { "Waves / CLA" };
+        bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { "Diagnóstico" },
+        wavesHelp { "Waves / CLA" }, remoteSettings { "Ajustes / MIDI" };
     juce::ToggleButton safeEditors { "Editor seguro" };
     std::unique_ptr<WaveShellScan> wavesScan;
     bool overviewMode = true;
@@ -53,8 +73,18 @@ private:
     juce::LookAndFeel_V4 theme;
     juce::ListBox rackList { "Racks", this };
     juce::TextButton audio { "Dispositivo" }, plugins { "Escanear VST3" },
-        save { "Guardar" }, open { "Abrir sesion" }, live { "ACTIVAR AUDIO" },
+        save { "Guardar" }, open { "Abrir sesión" }, live { "ACTIVAR AUDIO" },
         stop { "SILENCIAR TODO" }, clearClip { "Borrar CLIP" };
+    double cpuMeterValue = 0.0;
+    juce::ProgressBar cpuMeter { cpuMeterValue };
+    juce::Label cpuLabel;
+   #if JUCE_WINDOWS
+    juce::uint64 lastIdleTime = 0, lastTotalTime = 0;
+   #elif JUCE_MAC
+    std::array<juce::uint32, 4> lastMacCpuTicks {};
+    bool hasMacCpuSample = false;
+   #endif
+    int cpuTick = 0;
     juce::Label title, subtitle, rackTitle, routingTitle, inputLabel, outputLabel,
         gainLabel, status, meter, latencyLabel;
     juce::TextEditor rackName;
@@ -79,6 +109,11 @@ private:
     void showAudio();
     void showPlugins();
     void choosePlugin(int slot);
+    void openDock(int slot);
+    void updateDock();
+    void showOverviewRouting(int rack, bool input, juce::Rectangle<int> target);
+    void showOverviewContext(int rack, juce::Rectangle<int> target);
+    void showRemoteSettings();
     void openEditor(int slot, bool forceGeneric = false);
     void setOverview(bool);
     void explainWaves();
@@ -86,7 +121,13 @@ private:
     void startWavesScan(const juce::StringArray& paths = {});
     void session(bool saving);
     void message(const juce::String&);
-    void closeEditors() { editors.clear(); gsuite::editorMarker().deleteFile(); }
+    void closeEditors()
+    {
+        dockViewport.setViewedComponent(nullptr);
+        dockSlot = -1;
+        editors.clear();
+        gsuite::editorMarker().deleteFile();
+    }
     void makeButton(juce::Button&);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
