@@ -27,7 +27,7 @@ private:
     struct SlotRow
     {
         juce::TextButton choose { "+ Cargar VST3" }, edit { "Abrir" }, remove { "X" };
-        juce::TextButton up { "↑" }, down { "↓" };
+        juce::TextButton up { juce::String::fromUTF8("↑") }, down { juce::String::fromUTF8("↓") };
         juce::TextButton parameters { "PARAM" };
         juce::ToggleButton bypass { "Bypass" };
     };
@@ -65,7 +65,7 @@ private:
     void updateOverviewGains();
     juce::ComboBox rackCountSelector;
     juce::TextButton overviewTab { "OVERVIEW" }, rackTab { "RACK" },
-        bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { "Diagnóstico" },
+        bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { juce::String::fromUTF8("Diagnóstico") },
         wavesHelp { "Waves / CLA" }, remoteSettings { "Ajustes / MIDI" };
     juce::ToggleButton safeEditors { "Editor seguro" };
     std::unique_ptr<WaveShellScan> wavesScan;
@@ -74,7 +74,7 @@ private:
     juce::LookAndFeel_V4 theme;
     juce::ListBox rackList { "Racks", this };
     juce::TextButton audio { "Dispositivo" }, plugins { "Escanear VST3" },
-        save { "Guardar" }, open { "Abrir sesión" }, live { "ACTIVAR AUDIO" },
+        save { "Guardar" }, open { juce::String::fromUTF8("Abrir sesión") }, live { "ACTIVAR AUDIO" },
         stop { "SILENCIAR TODO" }, clearClip { "Borrar CLIP" };
     double cpuMeterValue = 0.0;
     juce::ProgressBar cpuMeter { cpuMeterValue };
