@@ -17,7 +17,7 @@ juce::String db(float level)
 }
 
 MainComponent::PluginWindow::PluginWindow(juce::AudioPluginInstance& plugin, bool generic)
-    : DocumentWindow(plugin.getName() + (generic ? " / PARÁMETROS" : " / VST3"), panel, DocumentWindow::closeButton),
+    : DocumentWindow(plugin.getName() + (generic ? juce::String::fromUTF8(" / PARÁMETROS") : " / VST3"), panel, DocumentWindow::closeButton),
       processor(&plugin), genericEditor(generic)
 {
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
@@ -91,10 +91,10 @@ MainComponent::MainComponent()
     {
         row.up.setButtonText("Subir");
         row.down.setButtonText("Bajar");
-        row.up.setTooltip("Mover este plugin una posición arriba en la cadena");
-        row.down.setTooltip("Mover este plugin una posición abajo en la cadena");
-        row.parameters.setTooltip("Abrir controles genéricos del plugin");
-        row.edit.setTooltip("Abrir la interfaz gráfica del fabricante si Editor seguro está desactivado");
+        row.up.setTooltip(juce::String::fromUTF8("Mover este plugin una posición arriba en la cadena"));
+        row.down.setTooltip(juce::String::fromUTF8("Mover este plugin una posición abajo en la cadena"));
+        row.parameters.setTooltip(juce::String::fromUTF8("Abrir controles genéricos del plugin"));
+        row.edit.setTooltip(juce::String::fromUTF8("Abrir la interfaz gráfica del fabricante si Editor seguro está desactivado"));
     }
     for (int col = 0; col < 16; ++col)
     {
@@ -132,7 +132,7 @@ MainComponent::MainComponent()
     }
     safeEditors.setToggleState(true, juce::dontSendNotification);
     safeEditors.onClick = [this] { if (dockOpen && dockSlot >= 0) openDock(dockSlot); };
-    safeEditors.setTooltip("Evita la ventana del fabricante. PARAM siempre abre los controles genéricos.");
+    safeEditors.setTooltip(juce::String::fromUTF8("Evita la ventana del fabricante. PARAM siempre abre los controles genéricos."));
     overviewTab.onClick = [this] { setOverview(true); };
     rackTab.onClick = [this] { setOverview(false); };
     bankA.onClick = [this] { bank = 0; if (dockOpen) { closeEditors(); selected %= 16; rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
@@ -157,7 +157,7 @@ MainComponent::MainComponent()
     for (int count : { 8, 16, 24, 32 })
         rackCountSelector.addItem(juce::String(count) + " canales", count);
     rackCountSelector.setSelectedId(engine.getActiveRackCount(), juce::dontSendNotification);
-    rackCountSelector.setTooltip("Cantidad de canales activos. Los demás conservan sus ajustes.");
+    rackCountSelector.setTooltip(juce::String::fromUTF8("Cantidad de canales activos. Los demás conservan sus ajustes."));
     rackCountSelector.onChange = [this]
     {
         const int count = rackCountSelector.getSelectedId();
@@ -171,7 +171,7 @@ MainComponent::MainComponent()
         updateRackCountControls();
         refresh();
         setOverview(overviewMode);
-        notice = "Canales activos: " + juce::String(count) + ". Audio silenciado; revisa rutas y reactívalo.";
+        notice = "Canales activos: " + juce::String(count) + juce::String::fromUTF8(". Audio silenciado; revisa rutas y reactívalo.");
     };
     rackTitle.setText("32 CANALES", juce::dontSendNotification);
     routingTitle.setText("PATCH / RUTEO", juce::dontSendNotification);
@@ -185,7 +185,7 @@ MainComponent::MainComponent()
     {
         if (!refreshing) { engine.racks[(size_t) selected]->name = rackName.getText(); rackList.repaint(); }
     };
-    addAndMakeVisible(mode); mode.addItem("Mono", 1); mode.addItem("Estéreo", 2);
+    addAndMakeVisible(mode); mode.addItem("Mono", 1); mode.addItem(juce::String::fromUTF8("Estéreo"), 2);
     mode.onChange = [this]
     {
         if (refreshing) return;
@@ -247,7 +247,7 @@ MainComponent::MainComponent()
     };
     setSize(1360, 850);
     if (gsuite::editorMarker().existsAsFile())
-        notice = "La última ventana VST3 no se cerró normalmente. Se activó el Editor seguro.";
+        notice = juce::String::fromUTF8("La última ventana VST3 no se cerró normalmente. Se activó el Editor seguro.");
     message(engine.initialise());
     updatePorts(); rackList.selectRow(0); refresh(); setOverview(true); startTimerHz(12);
 }
@@ -476,7 +476,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
                 dB >= -6.0f ? juce::Colour(0xffffbc59) : juce::Colour(0xff70d390));
             g.fillRect((int) x + dx, meterY + meterH - fill, 15, fill);
             g.setColour(juce::Colours::white); g.setFont(9.0f);
-            g.drawFittedText(dB <= -60.0f ? "-∞" : juce::String(dB, 0),
+            g.drawFittedText(dB <= -60.0f ? juce::String::fromUTF8("-∞") : juce::String(dB, 0),
                 (int) x + dx - 7, meterY + meterH + 2, 30, 14, juce::Justification::centred, 1);
         };
         drawMeter(juce::roundToInt(cw * 0.24f), r.inputPeak.load(), "IN");
@@ -687,7 +687,7 @@ void MainComponent::timerCallback()
     const auto pluginSamples = engine.latency(selected);
     latencyLabel.setText("Latencia declarada: plugins " + juce::String(pluginSamples) + " muestras | dispositivo "
         + juce::String(1000.0 * (engine.inputLatency.load() + engine.outputLatency.load()) / sr, 2)
-        + " ms. Sin compensación entre racks.", juce::dontSendNotification);
+        + juce::String::fromUTF8(" ms. Sin compensación entre racks."), juce::dontSendNotification);
     const auto detail = d ? d->getName() + " | " + juce::String(sr / 1000.0, 1) + " kHz / "
         + juce::String(engine.blockSize.load()) + " samples" : "Selecciona una consola en Dispositivo";
     status.setColour(juce::Label::textColourId, engine.outputClipped.load() ? danger : secondary);
@@ -711,7 +711,7 @@ void MainComponent::showAudio()
         {
             if (!safe) return;
             if (granted) safe->showAudio();
-            else safe->message("Autoriza el acceso al micrófono en Ajustes del Sistema > Privacidad y seguridad para recibir audio de la consola.");
+            else safe->message(juce::String::fromUTF8("Autoriza el acceso al micrófono en Ajustes del Sistema > Privacidad y seguridad para recibir audio de la consola."));
         });
         return;
     }
@@ -721,9 +721,9 @@ void MainComponent::showAudio()
     selector->setSize(620, 540);
     juce::DialogWindow::LaunchOptions options;
     #if JUCE_WINDOWS
-    options.dialogTitle = "Audio / ASIO o WASAPI - activa los puertos que utilizarás";
+    options.dialogTitle = juce::String::fromUTF8("Audio / ASIO o WASAPI - activa los puertos que utilizarás");
    #else
-    options.dialogTitle = "Audio / Core Audio - activa los puertos que utilizarás";
+    options.dialogTitle = juce::String::fromUTF8("Audio / Core Audio - activa los puertos que utilizarás");
    #endif
     options.dialogBackgroundColour = panel; options.useNativeTitleBar = true;
     options.resizable = false; options.content.setOwned(selector);
@@ -733,7 +733,7 @@ void MainComponent::showAudio()
 void MainComponent::showPlugins()
 {
     engine.disarm();
-    if (wavesScan) { message("Espera a que termine la búsqueda de Waves."); return; }
+    if (wavesScan) { message(juce::String::fromUTF8("Espera a que termine la búsqueda de Waves.")); return; }
     if (pluginPanel) { pluginPanel->toFront(true); return; }
     auto* list = new juce::PluginListComponent(engine.formats, engine.knownPlugins,
         engine.dataFolder().getChildFile("scan-dead-man.txt"), nullptr, false);
@@ -786,14 +786,14 @@ void MainComponent::updateDock()
 {
     if (!dockOpen || !overviewMode) return;
     const auto& rack = *engine.racks[(size_t) selected];
-    dockTitle.setText("CANAL " + juce::String(selected + 1) + "  ·  " + rack.name,
+    dockTitle.setText("CANAL " + juce::String(selected + 1) + juce::String::fromUTF8("  ·  ") + rack.name,
                       juce::dontSendNotification);
     for (int i = 0; i < RackEngine::slotCount; ++i)
     {
         const auto& slot = rack.slots[(size_t) i];
         auto& button = dockSlots[(size_t) i];
         button.setButtonText(juce::String(i + 1) + "  " +
-            (slot.plugin ? slot.description.name : "+ Añadir plugin"));
+            (slot.plugin ? slot.description.name : juce::String::fromUTF8("+ Añadir plugin")));
         button.setColour(juce::TextButton::buttonColourId,
             i == dockSlot ? juce::Colour(0xff386486) : juce::Colour(0xff303942));
     }
@@ -833,7 +833,7 @@ void MainComponent::openDock(int slot)
                 safeEditors.setToggleState(true, juce::dontSendNotification);
                 gsuite::editorMarker().deleteFile();
                 dockViewport.setViewedComponent(new juce::GenericAudioProcessorEditor(*plugin), true);
-                message("La interfaz del fabricante falló. Se abrieron los controles seguros.");
+                message(juce::String::fromUTF8("La interfaz del fabricante falló. Se abrieron los controles seguros."));
             }
         }
     }
@@ -858,7 +858,7 @@ void MainComponent::showOverviewRouting(int rackIndex, bool input, juce::Rectang
         ports.addItem(100 + side * 100, "Sin conectar", true, current == -1);
         for (int port = 0; port < names.size() && port < 98; ++port)
             ports.addItem(101 + side * 100 + port,
-                juce::String(port + 1) + " · " + names[port], true, current == port);
+                juce::String(port + 1) + juce::String::fromUTF8(" · ") + names[port], true, current == port);
         menu.addSubMenu(juce::String(input ? "Entrada " : "Salida ") +
             (side == 0 ? "L" : "R"), ports);
     }
@@ -928,7 +928,7 @@ void MainComponent::showRemoteSettings()
     if (available.isEmpty())
         menu.addItem(2, "No hay entradas MIDI disponibles", false);
     menu.addSeparator();
-    menu.addItem(3, "Ver guía de Mixing Station");
+    menu.addItem(3, juce::String::fromUTF8("Ver guía de Mixing Station"));
     juce::Component::SafePointer<MainComponent> safe(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(remoteSettings),
         [safe, available](int choice)
@@ -948,6 +948,7 @@ void MainComponent::showRemoteSettings()
             else if (choice == 3)
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,
                     "Control desde Mixing Station",
+                    juce::String::fromUTF8(
                     "Selecciona una entrada MIDI conectada a Mixing Station. En Mixing Station, "
                     "asigna acciones MIDI > Send/Receive a controles de una vista personalizada.\n\n"
                     "CC 0-31 identifican los canales 1-32 de GSUITE. Canal MIDI 1: volumen de entrada. "
@@ -956,7 +957,7 @@ void MainComponent::showRemoteSettings()
                     "Canal MIDI 5, CC 0: seleccionar canal (valor 0-31).\n\n"
                     "Los faders usan valores 0-127 para -60 a +12 dB. "
                     "La entrada MIDI debe llegar al PC que ejecuta G-RACK. "
-                    "La consola permanece conectada a Mixing Station por su método habitual.");
+                    "La consola permanece conectada a Mixing Station por su método habitual."));
         });
 }
 
@@ -992,6 +993,7 @@ void MainComponent::openEditor(int slot, bool forceGeneric)
 void MainComponent::explainWaves()
 {
     juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Waves / CLA - VST3",
+juce::String::fromUTF8(
         "Busca los archivos WaveShell...VST3...x64.vst3 en:\n"
         "C:\\Program Files\\Common Files\\VST3\n\n"
         "La carpeta C:\\Program Files (x86)\\Waves\\Plug-Ins V15 contiene los componentes internos. "
@@ -999,14 +1001,14 @@ void MainComponent::explainWaves()
         "En Escanear VST3 > Opciones, vuelve a buscar VST3 y reintenta los archivos excluidos si una búsqueda anterior falló. "
         "Elige la variante Mono o Stereo que coincida con el rack. Comprueba la activación en Waves Central.\n\n"
         "Editor seguro abre los parámetros sin la interfaz del fabricante. Desactívalo para probar la ventana original. "
-        "Diagnóstico abre la carpeta del registro diagnostico.log.");
+        "Diagnóstico abre la carpeta del registro diagnostico.log."));
 }
 
 void MainComponent::session(bool saving)
 {
     engine.disarm(); closeEditors();
-    chooser = std::make_unique<juce::FileChooser>(saving ? "Guardar sesión GSUITE" : "Abrir sesión GSUITE",
-        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Mi sesión.gsrack"), "*.gsrack;*.gasrack");
+    chooser = std::make_unique<juce::FileChooser>(saving ? juce::String::fromUTF8("Guardar sesión GSUITE") : juce::String::fromUTF8("Abrir sesión GSUITE"),
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(juce::String::fromUTF8("Mi sesión.gsrack")), "*.gsrack;*.gasrack");
     const int flags = saving ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::warnAboutOverwriting
                             : juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
@@ -1031,6 +1033,10 @@ void MainComponent::session(bool saving)
 
 int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& screenshot)
 {
+    // Check that localized UI strings survive the compiler and JUCE's text conversion.
+    if (open.getButtonText() != juce::String::fromUTF8("Abrir sesión")
+        || diagnostics.getButtonText() != juce::String::fromUTF8("Diagnóstico")
+        || mode.getItemText(1) != juce::String::fromUTF8("Estéreo")) return 33;
     // This runs on the message thread and exercises a real VST3 wrapper, not a mock.
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> descriptions;
