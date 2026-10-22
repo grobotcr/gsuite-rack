@@ -64,7 +64,7 @@ juce::String RackEngine::configure(juce::AudioPluginInstance& plugin, int channe
     for (int i = 0; i < layout.outputBuses.size(); ++i)
         layout.outputBuses.getReference(i) = i == 0 ? set : juce::AudioChannelSet::disabled();
     if (!plugin.setBusesLayout(layout))
-        return "El plugin no admite el formato " + juce::String(channels == 1 ? "mono" : "estéreo")
+        return "El plugin no admite el formato " + juce::String(channels == 1 ? "mono" : juce::String::fromUTF8("estéreo"))
                + " sin buses auxiliares. Cambia el formato del rack.";
     plugin.setRateAndBufferSizeDetails(sampleRate.load(), blockSize.load());
     plugin.prepareToPlay(sampleRate.load(), blockSize.load());
@@ -150,13 +150,13 @@ juce::String RackEngine::arm()
                     + " no existe en el dispositivo seleccionado. Elige otra entrada.";
             if (!ins[input])
                 return rack + ": la entrada " + juce::String(input + 1)
-                    + " está desactivada. Abre Dispositivo, activa esa entrada y revisa la ruta.";
+                    + juce::String::fromUTF8(" está desactivada. Abre Dispositivo, activa esa entrada y revisa la ruta.");
             if (output >= availableOuts)
                 return rack + ": la salida " + juce::String(output + 1)
                     + " no existe en el dispositivo seleccionado. Elige otra salida.";
             if (!outs[output])
                 return rack + ": la salida " + juce::String(output + 1)
-                    + " está desactivada. Abre Dispositivo, activa esa salida y revisa la ruta.";
+                    + juce::String::fromUTF8(" está desactivada. Abre Dispositivo, activa esa salida y revisa la ruta.");
             hasRoute = true;
         }
     }
@@ -286,7 +286,7 @@ void RackEngine::movePlugin(int r, int from, int to)
 
 juce::String RackEngine::copyPluginChain(int r, ChainSnapshot& snapshot)
 {
-    if (r < 0 || r >= rackCount) return "Canal no válido.";
+    if (r < 0 || r >= rackCount) return juce::String::fromUTF8("Canal no válido.");
     disarm();
     const juce::ScopedLock guard(lock);
     ChainSnapshot staged;
@@ -306,7 +306,7 @@ juce::String RackEngine::copyPluginChain(int r, ChainSnapshot& snapshot)
 
 juce::String RackEngine::pastePluginChain(int r, const ChainSnapshot& snapshot)
 {
-    if (r < 0 || r >= rackCount) return "Canal no válido.";
+    if (r < 0 || r >= rackCount) return juce::String::fromUTF8("Canal no válido.");
     disarm();
     // Build the entire chain before replacing any existing plugin.
     std::array<std::unique_ptr<juce::AudioPluginInstance>, slotCount> staged;
@@ -344,7 +344,7 @@ juce::String RackEngine::setChannels(int r, int channels)
     const juce::ScopedLock guard(lock);
     auto& rack = *racks[(size_t) r];
     for (auto& s : rack.slots)
-        if (s.plugin) return "Vacía los plugins del rack antes de cambiar entre mono y estéreo.";
+        if (s.plugin) return juce::String::fromUTF8("Vacía los plugins del rack antes de cambiar entre mono y estéreo.");
     rack.channels = juce::jlimit(1, 2, channels);
     prepare(rack);
     return {};
@@ -386,7 +386,7 @@ juce::String RackEngine::saveSession(const juce::File& file)
     }
     juce::TemporaryFile temp(file);
     if (!root.writeTo(temp.getFile()) || !temp.overwriteTargetFileWithTemporary())
-        return "No se pudo guardar la sesión: " + file.getFullPathName();
+        return juce::String::fromUTF8("No se pudo guardar la sesión: ") + file.getFullPathName();
     return {};
 }
 
@@ -395,26 +395,26 @@ juce::String RackEngine::loadSession(const juce::File& file)
     disarm();
     const juce::ScopedLock guard(lock);
     if (file.getSize() <= 0 || file.getSize() > 128 * 1024 * 1024)
-        return "Tamaño de archivo de sesión no válido (máximo 128 MiB).";
+        return juce::String::fromUTF8("Tamaño de archivo de sesión no válido (máximo 128 MiB).");
     auto root = juce::XmlDocument::parse(file);
     if (!root || !(root->hasTagName("GSUITE_SESSION") || root->hasTagName("GASUITE_SESSION"))
         || root->getIntAttribute("version") != 1)
-        return "Archivo de sesión no válido o versión no compatible.";
-    if (root->getNumChildElements() != rackCount) return "La sesión debe contener 32 racks.";
+        return juce::String::fromUTF8("Archivo de sesión no válido o versión no compatible.");
+    if (root->getNumChildElements() != rackCount) return juce::String::fromUTF8("La sesión debe contener 32 racks.");
     const int savedCount = root->getIntAttribute("activeRacks", rackCount);
     if (savedCount != 8 && savedCount != 16 && savedCount != 24 && savedCount != 32)
-        return "Cantidad de canales de la sesión no válida.";
+        return juce::String::fromUTF8("Cantidad de canales de la sesión no válida.");
     std::array<std::unique_ptr<Rack>, rackCount> staged;
     int index = 0;
     // Stage all plugins first. Any failure leaves the previous session intact and muted.
     for (auto* x : root->getChildIterator())
     {
-        if (!x->hasTagName("RACK")) return "Contenido de sesión no válido.";
+        if (!x->hasTagName("RACK")) return juce::String::fromUTF8("Contenido de sesión no válido.");
         auto r = std::make_unique<Rack>();
         r->name = x->getStringAttribute("name"); r->channels = x->getIntAttribute("channels");
-        if (r->channels != 1 && r->channels != 2) return "Formato de rack no válido.";
+        if (r->channels != 1 && r->channels != 2) return juce::String::fromUTF8("Formato de rack no válido.");
         const auto gain = x->getDoubleAttribute("gain", 1);
-        if (!std::isfinite(gain) || gain < 0 || gain > 4) return "Ganancia de sesión fuera de rango.";
+        if (!std::isfinite(gain) || gain < 0 || gain > 4) return juce::String::fromUTF8("Ganancia de sesión fuera de rango.");
         const auto inputGain = x->getDoubleAttribute("inputGain", 1);
         if (!std::isfinite(inputGain) || inputGain < 0 || inputGain > 4)
             return "Ganancia de entrada fuera de rango.";
@@ -425,21 +425,21 @@ juce::String RackEngine::loadSession(const juce::File& file)
             r->output[(size_t) c] = x->getIntAttribute("output" + juce::String(c), -1);
             if (r->input[(size_t) c] < -1 || r->output[(size_t) c] < -1
                 || r->input[(size_t) c] > 1023 || r->output[(size_t) c] > 1023)
-                return "Puerto de sesión fuera de rango.";
+                return juce::String::fromUTF8("Puerto de sesión fuera de rango.");
         }
         for (auto* element : x->getChildIterator())
         {
             if (!element->hasTagName("SLOT")) return "Elemento inesperado en el rack.";
             auto s = element->getIntAttribute("index", -1);
-            if (s < 0 || s >= slotCount || r->slots[(size_t) s].plugin) return "Espacio de plugin no válido.";
+            if (s < 0 || s >= slotCount || r->slots[(size_t) s].plugin) return juce::String::fromUTF8("Espacio de plugin no válido.");
             auto* descXml = element->getChildByName("PLUGIN");
             auto* stateXml = element->getChildByName("STATE");
             juce::PluginDescription desc;
             if (!descXml || !stateXml || !desc.loadFromXml(*descXml) || desc.pluginFormatName != "VST3")
-                return "Descripción VST3 no válida.";
+                return juce::String::fromUTF8("Descripción VST3 no válida.");
             juce::MemoryBlock state;
             if (!state.fromBase64Encoding(stateXml->getAllSubText()) || state.getSize() > 64 * 1024 * 1024)
-                return "Estado de plugin no válido o demasiado grande.";
+                return juce::String::fromUTF8("Estado de plugin no válido o demasiado grande.");
             juce::String error;
             auto plugin = formats.createPluginInstance(desc, sampleRate.load(), blockSize.load(), error);
             if (!plugin) return "No se pudo cargar " + desc.name + ": " + error;
