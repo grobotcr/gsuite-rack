@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -19,7 +20,7 @@ public:
         });
         addAndMakeVisible(search);
         addAndMakeVisible(group);
-        for (int i = 0; i < categories.size(); ++i)
+        for (int i = 0; i < (int) categories.size(); ++i)
             group.addItem(categories[i], i + 1);
         group.setSelectedId(1, juce::dontSendNotification);
         group.onChange = [this] { filter(); };
@@ -51,7 +52,7 @@ private:
         g.setColour(juce::Colours::white);
         g.setFont(14.0f);
         const auto& item = plugins[(size_t) matches[(size_t) row]];
-        g.drawFittedText(classify(item) + "  ·  " + item.name + "  ·  " + item.manufacturerName, 8, 0,
+        g.drawFittedText(classify(item) + juce::String::fromUTF8("  ·  ") + item.name + juce::String::fromUTF8("  ·  ") + item.manufacturerName, 8, 0,
                          width - 16, height, juce::Justification::centredLeft, 1);
     }
     void listBoxItemClicked(int row, const juce::MouseEvent&) override { list.selectRow(row); select(); }
@@ -95,16 +96,16 @@ private:
         };
         if (contains({ "reverb", "rverb", "verb", "chamber", "plate", "room" })) return "Reverb";
         if (contains({ "delay", "echo", "slap", "h-delay" })) return "Delay";
-        if (contains({ "chorus", "flanger", "phaser", "tremolo", "doubler" })) return "Modulación";
+        if (contains({ "chorus", "flanger", "phaser", "tremolo", "doubler" })) return juce::String::fromUTF8("Modulación");
         if (contains({ "equal", "eq", "pultec", "f6", "q10", "q-clone" })) return "EQ";
         if (contains({ "comp", "limit", "gate", "rvox", "de-ess", "deess",
-                        "cla-2a", "cla-3a", "cla-76", "rider" })) return "Dinámica";
-        if (item.category.containsIgnoreCase("Dynamics")) return "Dinámica";
+                        "cla-2a", "cla-3a", "cla-76", "rider" })) return juce::String::fromUTF8("Dinámica");
+        if (item.category.containsIgnoreCase("Dynamics")) return juce::String::fromUTF8("Dinámica");
         if (item.category.containsIgnoreCase("Reverb")) return "Reverb";
         if (item.category.containsIgnoreCase("EQ")) return "EQ";
         return "Otros";
     }
-    juce::StringArray categories { "Todos", "Dinámica", "EQ", "Reverb", "Delay", "Modulación", "Otros" };
+    std::array<juce::String, 7> categories { "Todos", juce::String::fromUTF8("Dinámica"), "EQ", "Reverb", "Delay", juce::String::fromUTF8("Modulación"), "Otros" };
     bool picked = false;
     std::function<void(const juce::PluginDescription&)> choose;
     std::vector<juce::PluginDescription> plugins;
