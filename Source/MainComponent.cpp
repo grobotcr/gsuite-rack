@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "NetworkSettingsPanel.h"
 #include "PluginPicker.h"
 #if JUCE_WINDOWS
 #include <windows.h>
@@ -249,12 +250,15 @@ MainComponent::MainComponent()
     if (gsuite::editorMarker().existsAsFile())
         notice = juce::String::fromUTF8("La última ventana VST3 no se cerró normalmente. Se activó el Editor seguro.");
     message(engine.initialise());
-    updatePorts(); rackList.selectRow(0); refresh(); setOverview(true); startTimerHz(12);
+    updatePorts(); rackList.selectRow(0); refresh(); setOverview(true);
+    lastPluginSlots.fill(-1);
+    loadNetworkSettings();
+    startTimerHz(12);
 }
 
 MainComponent::~MainComponent()
 {
-    stopTimer(); engine.disarm(); wavesScan.reset();
+    stopTimer(); networkRemote.stop(); engine.disarm(); wavesScan.reset();
     if (devicePanel) delete devicePanel.getComponent();
     if (pluginPanel) delete pluginPanel.getComponent();
     closeEditors(); setLookAndFeel(nullptr);
@@ -595,6 +599,9 @@ void MainComponent::refresh()
 
 void MainComponent::timerCallback()
 {
+    if (const int channel = networkRemote.takeSelectedChannel(); channel >= 0)
+        followNetworkChannel(channel);
+    remoteSettings.setTooltip(networkRemote.statusText());
     auto* d = engine.deviceManager.getCurrentAudioDevice();
     const auto signature = d ? d->getName() + d->getInputChannelNames().joinIntoString("|")
                                 + "/" + d->getOutputChannelNames().joinIntoString("|") : "none";
@@ -802,6 +809,9 @@ void MainComponent::updateDock()
 void MainComponent::openDock(int slot)
 {
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
+    if (slot >= 0 && slot < RackEngine::slotCount
+        && engine.racks[(size_t) selected]->slots[(size_t) slot].plugin)
+        lastPluginSlots[(size_t) selected] = slot;
     dockOpen = true;
     closeEditors();
     setOverview(true);
@@ -916,9 +926,88 @@ void MainComponent::showOverviewContext(int rackIndex, juce::Rectangle<int> targ
         });
 }
 
+void MainComponent::loadNetworkSettings()
+{
+    const auto file = engine.dataFolder().getChildFile("mixing-station-network.json");
+    if (!file.existsAsFile()) return;
+    const auto data = juce::JSON::parse(file);
+    if (!data.isObject()) return;
+    MixingStationRemote::Settings settings;
+    if (data["address"].isString()) settings.address = data["address"].toString();
+    settings.enabled = data["enabled"].isBool() && (bool) data["enabled"];
+    settings.openPlugin = !data.hasProperty("openPlugin") || (bool) data["openPlugin"];
+    if (const auto* mappings = data["racks"].getArray())
+        for (int i = 0; i < juce::jmin(mappings->size(), MixingStationRemote::channelCount); ++i)
+            if ((*mappings)[i].isInt())
+                settings.racks[(size_t) i] = juce::jlimit(-1, RackEngine::rackCount - 1, (int) (*mappings)[i]);
+    const auto error = networkRemote.configure(settings);
+    if (error.isNotEmpty()) gsuite::log("NETWORK settings: " + error);
+}
+
+juce::String MainComponent::applyNetworkSettings(MixingStationRemote::Settings settings)
+{
+    if (const auto error = networkRemote.configure(settings); error.isNotEmpty()) return error;
+    const auto& saved = networkRemote.getSettings();
+    auto* data = new juce::DynamicObject();
+    data->setProperty("address", saved.address); data->setProperty("enabled", saved.enabled);
+    data->setProperty("openPlugin", saved.openPlugin);
+    juce::Array<juce::var> mappings;
+    for (const int rack : saved.racks) mappings.add(rack);
+    data->setProperty("racks", mappings);
+    if (!engine.dataFolder().getChildFile("mixing-station-network.json").replaceWithText(juce::JSON::toString(juce::var(data))))
+        return juce::String::fromUTF8("La conexión se aplicó, pero no se pudieron guardar los ajustes.");
+    return {};
+}
+
+void MainComponent::showNetworkSettings()
+{
+    juce::Component::SafePointer<MainComponent> safe(this);
+    juce::DialogWindow::LaunchOptions options;
+    options.dialogTitle = "Mixing Station / Red";
+    options.dialogBackgroundColour = juce::Colour(0xff1b222a);
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = true;
+    options.resizable = false;
+    options.content.setOwned(new NetworkSettingsPanel(networkRemote.getSettings(), engine.getActiveRackCount(),
+        [safe](MixingStationRemote::Settings settings)
+        { return safe ? safe->applyNetworkSettings(settings) : juce::String("G-RACK se ha cerrado."); },
+        [safe] { return safe ? safe->networkRemote.statusText() : juce::String("G-RACK se ha cerrado."); }));
+    options.launchAsync();
+}
+
+void MainComponent::followNetworkChannel(int channel)
+{
+    if (channel < 0 || channel >= MixingStationRemote::channelCount) return;
+    const auto& settings = networkRemote.getSettings();
+    if (!settings.enabled) return;
+    const int target = settings.racks[(size_t) channel];
+    if (target < 0 || target >= engine.getActiveRackCount()) return;
+    const bool changed = selected != target;
+    if (changed) closeEditors();
+    selected = target; bank = target / 16;
+    rackList.selectRow(target, false, false);
+    refresh(); resized();
+    if (settings.openPlugin)
+    {
+        int slot = lastPluginSlots[(size_t) target];
+        if (slot < 0 || slot >= RackEngine::slotCount || !engine.racks[(size_t) target]->slots[(size_t) slot].plugin)
+        {
+            slot = -1;
+            for (int i = 0; i < RackEngine::slotCount; ++i)
+                if (engine.racks[(size_t) target]->slots[(size_t) i].plugin) { slot = i; break; }
+        }
+        if (overviewMode) openDock(slot);
+        else if (slot >= 0) openEditor(slot);
+    }
+    else if (dockOpen && overviewMode) updateDock();
+}
+
 void MainComponent::showRemoteSettings()
 {
     juce::PopupMenu menu;
+    menu.addItem(4, "Mixing Station / Red...");
+    menu.addItem(5, "Red: " + networkRemote.statusText(), false);
+    menu.addSeparator();
     const auto available = juce::MidiInput::getAvailableDevices();
     menu.addItem(1, "Desactivar control MIDI", midiRemote.active());
     menu.addSeparator();
@@ -937,17 +1026,18 @@ void MainComponent::showRemoteSettings()
             if (choice == 1)
             {
                 safe->midiRemote.stop();
-                safe->remoteSettings.setButtonText("Ajustes / MIDI");
+                safe->remoteSettings.setButtonText("Ajustes / Red");
             }
             else if (choice >= 10 && choice - 10 < available.size())
             {
                 const auto error = safe->midiRemote.start(available[choice - 10].identifier);
                 safe->message(error);
-                safe->remoteSettings.setButtonText(error.isEmpty() ? "MIDI activo" : "Ajustes / MIDI");
+                safe->remoteSettings.setButtonText("Ajustes / Red");
             }
+            else if (choice == 4) safe->showNetworkSettings();
             else if (choice == 3)
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,
-                    "Control desde Mixing Station",
+                    "Control MIDI desde Mixing Station",
                     juce::String::fromUTF8(
                     "Selecciona una entrada MIDI conectada a Mixing Station. En Mixing Station, "
                     "asigna acciones MIDI > Send/Receive a controles de una vista personalizada.\n\n"
@@ -966,6 +1056,7 @@ void MainComponent::openEditor(int slot, bool forceGeneric)
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
     auto* p = engine.racks[(size_t) selected]->slots[(size_t) slot].plugin.get();
     if (!p) return;
+    lastPluginSlots[(size_t) selected] = slot;
     const bool generic = forceGeneric || safeEditors.getToggleState();
     for (auto& editor : editors)
         if (editor->processor == p && editor->genericEditor == generic)
@@ -1084,10 +1175,31 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (std::abs(engine.racks[16]->gain.load() - juce::Decibels::decibelsToGain(-6.0f)) > 0.001f
         || std::abs(engine.racks[0]->gain.load() - 1.0f) > 0.001f) return 31;
     bank = 0; updateOverviewGains();
+    // Follow-select must preserve Overview, change banks, and restore the last plugin.
+    const auto previousNetwork = networkRemote.getSettings();
+    MixingStationRemote::Settings networkTest;
+    networkTest.enabled = true; networkTest.address = "http://127.0.0.1:9";
+    networkTest.racks[0] = 16; networkTest.racks[1] = -1;
+    if (networkRemote.configure(networkTest).isNotEmpty()) return 34;
+    if (engine.loadPlugin(16, 0, *descriptions[0]).isNotEmpty()
+        || engine.loadPlugin(16, 2, *descriptions[0]).isNotEmpty()) return 35;
+    selected = 16; openDock(2); selected = 0;
+    followNetworkChannel(0);
+    if (selected != 16 || bank != 1 || !overviewMode || dockSlot != 2
+        || dockViewport.getViewedComponent() == nullptr) return 36;
+    followNetworkChannel(1); // explicitly unassigned
+    if (selected != 16) return 37;
+    engine.setActiveRackCount(8);
+    selected = 0; followNetworkChannel(0); // mapped rack is currently inactive
+    if (selected != 0) return 38;
+    engine.setActiveRackCount(32);
+    closeEditors(); dockOpen = false;
+    networkRemote.configure(previousNetwork);
+    selected = 0; bank = 0; refresh(); setOverview(true); resized();
     auto snapshot = createComponentSnapshot(getLocalBounds());
     juce::FileOutputStream output(screenshot);
     if (!output.openedOk() || !juce::PNGImageFormat().writeImageToStream(snapshot, output)) return 30;
-    gsuite::log("UI TEST passed: scan/load/native+generic editors 24 cycles/process/session/snapshot");
+    gsuite::log("UI TEST passed: scan/load/native+generic editors/process/session/network follow-select/last plugin/banks/snapshot");
     return 0;
 }
 
