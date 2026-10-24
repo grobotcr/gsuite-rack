@@ -48,6 +48,18 @@ endif()
 target_link_libraries(GSuiteRack PRIVATE juce::juce_audio_utils juce::juce_gui_extra
   juce::juce_recommended_config_flags)
 
+if(BUILD_TESTING)
+  add_executable(network_remote_tests tests/NetworkRemoteTests.cpp)
+  target_include_directories(network_remote_tests PRIVATE Source)
+  target_compile_definitions(network_remote_tests PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+  target_link_libraries(network_remote_tests PRIVATE juce::juce_core juce::juce_recommended_config_flags)
+  if(MSVC)
+    target_compile_options(network_remote_tests PRIVATE /utf-8)
+  endif()
+  add_test(NAME network_follow_select COMMAND network_remote_tests)
+  set_tests_properties(network_follow_select PROPERTIES TIMEOUT 30)
+endif()
+
 option(GSUITE_TEST_VST3 "Build an internal VST3 for UI regression tests" OFF)
 if(GSUITE_TEST_VST3)
   juce_add_plugin(GSuiteTestEffect PRODUCT_NAME "GSUITE Test Effect"
