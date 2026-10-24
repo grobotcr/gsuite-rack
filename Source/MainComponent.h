@@ -2,6 +2,7 @@
 #include "Engine.h"
 #include "WaveShellScan.h"
 #include "MidiRemote.h"
+#include "MixingStationRemote.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class MainComponent final : public juce::Component, private juce::Timer,
@@ -42,6 +43,12 @@ private:
     };
     RackEngine engine;
     GsuiteMidiRemote midiRemote { engine };
+    MixingStationRemote networkRemote;
+    std::array<int, RackEngine::rackCount> lastPluginSlots {};
+    void showNetworkSettings();
+    void loadNetworkSettings();
+    juce::String applyNetworkSettings(MixingStationRemote::Settings);
+    void followNetworkChannel(int channel);
     Overview overview { *this };
     std::array<juce::Slider, 16> overviewGains, overviewInputGains;
     class DockBackground final : public juce::Component
@@ -66,7 +73,7 @@ private:
     juce::ComboBox rackCountSelector;
     juce::TextButton overviewTab { "OVERVIEW" }, rackTab { "RACK" },
         bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { juce::String::fromUTF8("Diagnóstico") },
-        wavesHelp { "Waves / CLA" }, remoteSettings { "Ajustes / MIDI" };
+        wavesHelp { "Waves / CLA" }, remoteSettings { "Ajustes / Red" };
     juce::ToggleButton safeEditors { "Editor seguro" };
     std::unique_ptr<WaveShellScan> wavesScan;
     bool overviewMode = true;
