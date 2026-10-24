@@ -27,6 +27,8 @@ juce_add_gui_app(GSuiteRack PRODUCT_NAME "G-RACK"
   COMPANY_NAME "GSUITE" BUNDLE_ID "org.gsuite.rack"
   MICROPHONE_PERMISSION_ENABLED TRUE
   MICROPHONE_PERMISSION_TEXT "G-RACK necesita recibir audio de tu consola o interfaz."
+  LOCAL_NETWORK_PERMISSION_ENABLED TRUE
+  LOCAL_NETWORK_PERMISSION_TEXT "G-RACK se conecta a Mixing Station en tu red local para seguir el canal seleccionado."
   HARDENED_RUNTIME_ENABLED FALSE)
 target_sources(GSuiteRack PRIVATE Source/Main.cpp Source/Engine.cpp Source/MainComponent.cpp
   Source/PluginScanner.cpp)
