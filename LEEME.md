@@ -149,3 +149,21 @@ Documentación de referencia:
 - https://docs.juce.com/master/classjuce_1_1AudioIODeviceCallback.html
 - https://docs.juce.com/master/classjuce_1_1PluginListComponent.html
 - https://github.com/juce-framework/JUCE/tree/8.0.6
+
+
+## Seguimiento de canal por red con Mixing Station (Windows y macOS)
+
+1. Abre **Mixing Station de escritorio** en el mismo PC/Mac que G-RACK (o en otro equipo de la red local). Conéctalo a la consola.
+2. En los ajustes globales de Mixing Station, activa **HTTP REST** y consulta el puerto configurado (habitualmente 8080).
+3. En G-RACK abre **Ajustes / Red → Mixing Station / Red...**. Si ambas aplicaciones están en el mismo equipo, usa `http://127.0.0.1:8080`; en otro equipo, sustituye 127.0.0.1 por su IP y usa su puerto REST.
+4. Activa **Seguir canal por red**, asigna cada canal al rack deseado y pulsa **Aplicar**. Los primeros 32 canales se asignan inicialmente 1 a 1. Puedes seleccionar **No seguir** para cualquier canal.
+5. Selecciona otro canal en Mixing Station. G-RACK seleccionará el rack asignado y cambiará al banco correspondiente. Con **Abrir último plugin del rack**, abre el último slot usado; si está vacío, abre el primer plugin disponible. En Overview, el editor permanece dentro de Overview.
+6. Para seguir botones de selección físicos de la consola, activa en Mixing Station el seguimiento de canal de la consola cuando esté disponible. En los modelos que lo requieran, utiliza seguimiento de Solo/PAFL. La disponibilidad depende del modelo y sus ajustes.
+
+Los números de la tabla corresponden al índice global de canal de la API de Mixing Station más uno. Los canales de entrada suelen ocupar los primeros índices; después pueden venir buses/retornos. Deja sin asignar los que no quieras seguir. Los racks fuera del tamaño activo (8/16/24/32) no se seleccionan y conservan su asignación para cuando vuelvan a estar activos.
+
+El estado de conexión se ve en este cuadro y al colocar el puntero sobre **Ajustes / Red**. G-RACK reintenta la conexión cuando Mixing Station o la consola se desconectan. Los ajustes se guardan para el siguiente inicio.
+
+Esta implementación usa peticiones HTTP de lectura a `/app/state` y `/app/ui/selectedChannel`, fuera del hilo de audio. **No usa ProLink, no aparece en la opción SuperRack de Mixing Station y no necesita su licencia de integración SuperRack.** La licencia habitual de Mixing Station para la consola sigue siendo independiente. Requiere la versión de escritorio con la API: la app de iPad/iPhone/Android por sí sola no proporciona este enlace. No transmite audio por Wi-Fi ni controla parámetros de plugins ni recupera snapshots.
+
+Pruebas automatizadas: conexión HTTP local, índices de canales, errores de respuesta, cambios entre bancos, conservación de Overview, último plugin, racks inactivos, desconexión y reconexión. La prueba con una consola física y Mixing Station real queda pendiente; no se garantiza compatibilidad de todos los modelos sin esa prueba.
