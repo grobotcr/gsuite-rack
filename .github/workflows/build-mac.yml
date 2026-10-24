@@ -23,3 +23,4 @@ jobs:
           path: dist/G-RACK-Mac-Universal-Prueba.zip
           if-no-files-found: error
           retention-days: 30
+# Build with local network permission.
