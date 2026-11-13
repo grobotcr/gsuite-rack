@@ -1,6 +1,9 @@
 name: G-RACK - macOS Universal
 on:
   workflow_dispatch:
+  push:
+    branches: [work/mac-overview-parity]
+    paths: [.github/workflows/build-mac.yml]
 permissions:
   contents: read
 jobs:
@@ -13,11 +16,13 @@ jobs:
         run: brew install cmake
       - name: Build macOS universal and routing tests
         run: bash Compilar-Mac.command -DGSUITE_TEST_VST3=ON
-      - name: Verify the macOS Overview plugin window
+      - name: Verify embedded editor and macOS Dock icon
         run: |
           app="$PWD/build-mac/GSuiteRack_artefacts/Release/G-RACK.app"
           plugin="$(find "$PWD/build-mac" -type d -name 'GSUITE Test Effect.vst3' -print -quit)"
           test -n "$plugin"
+          icon="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")"
+          test -s "$app/Contents/Resources/${icon%.icns}.icns"
           "$app/Contents/MacOS/G-RACK" --gsuite-ui-test "$plugin" "$PWD/build-mac/G-RACK-Overview.png"
       - uses: actions/upload-artifact@v4
         with:
