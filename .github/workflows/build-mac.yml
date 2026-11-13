@@ -37,7 +37,8 @@ jobs:
           name: G-RACK-Mac-Universal-Prueba
           path: dist/G-RACK-Mac-Universal-Prueba.zip
           if-no-files-found: error
-          retention-days: 30      - uses: actions/upload-artifact@v4
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
         with:
           name: G-RACK-Mac-Interfaz
           path: build-mac/G-RACK-*.png
