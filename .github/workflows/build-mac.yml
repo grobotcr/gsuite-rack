@@ -5,6 +5,7 @@ on:
     branches: [work/mac-overview-parity]
     paths:
       - .github/workflows/build-mac.yml
+      - Source/OverviewPluginHost.h
 permissions:
   contents: read
 jobs:

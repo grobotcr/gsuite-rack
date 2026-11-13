@@ -46,7 +46,11 @@ private:
 
         const auto w = (float) juce::jmax(1, editor->getWidth());
         const auto h = (float) juce::jmax(1, editor->getHeight());
-        const float scale = juce::jmin(1.0f, (float) getWidth() / w, (float) getHeight() / h);
+        // Leave a small inset; Cocoa/JUCE rounds transformed component bounds
+        // outwards to integral pixels at some window sizes.
+        const float scale = juce::jmin(1.0f,
+            (float) juce::jmax(1, getWidth() - 4) / w,
+            (float) juce::jmax(1, getHeight() - 4) / h);
         editor->setTopLeftPosition(0, 0);
         editor->setTransform(juce::AffineTransform::scale(scale)
             .translated(((float) getWidth() - w * scale) * 0.5f,
