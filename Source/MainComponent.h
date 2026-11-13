@@ -4,6 +4,7 @@
 #include "MidiRemote.h"
 #include "MixingStationRemote.h"
 #include "OverviewPluginHost.h"
+#include "RackFinish.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class MainComponent final : public juce::Component, private juce::Timer,
@@ -56,9 +57,8 @@ private:
     {
         void paint(juce::Graphics& g) override
         {
-            g.fillAll(juce::Colour(0xff1b222a));
-            g.setColour(juce::Colour(0xff49799d));
-            g.drawRect(getLocalBounds(), 2);
+            rackFinish::metal(g, getLocalBounds().toFloat(),
+                              juce::Colour(0xff424447), juce::Colour(0xff222426));
         }
     };
     DockBackground dockBackground;
@@ -79,7 +79,7 @@ private:
     std::unique_ptr<WaveShellScan> wavesScan;
     bool overviewMode = true;
     int bank = 0;
-    juce::LookAndFeel_V4 theme;
+    rackFinish::Theme theme;
     juce::ListBox rackList { "Racks", this };
     juce::TextButton audio { "Dispositivo" }, plugins { "Escanear VST3" },
         save { "Guardar" }, open { juce::String::fromUTF8("Abrir sesión") }, live { "ACTIVAR AUDIO" },
