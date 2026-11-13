@@ -9,6 +9,27 @@
 
 namespace
 {
+class PluginSearchPanel final : public juce::Component
+{
+public:
+    PluginSearchPanel(juce::PluginListComponent* pluginList, std::function<void(juce::Component&)> onWaves)
+        : list(pluginList)
+    {
+        addAndMakeVisible(*list);
+        addAndMakeVisible(waves);
+        waves.onClick = [this, onWaves = std::move(onWaves)] { onWaves(waves); };
+        setSize(830, 560);
+    }
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(8);
+        waves.setBounds(area.removeFromTop(32).removeFromRight(135));
+        list->setBounds(area);
+    }
+    std::unique_ptr<juce::PluginListComponent> list;
+    juce::TextButton waves { "Waves / CLA" };
+};
+
 const juce::Colour background(0xff16191e), panel(0xff252a31), accent(0xff68b8e8),
     secondary(0xffb0b7c1), danger(0xffee6868);
 juce::String db(float level)
@@ -59,7 +80,7 @@ MainComponent::MainComponent()
     theme.setColour(juce::Slider::trackColourId, accent);
     setLookAndFeel(&theme);
     for (auto* b : { &audio, &plugins, &save, &open, &live, &stop, &clearClip,
-                     &overviewTab, &rackTab, &bankA, &bankB, &diagnostics, &wavesHelp }) makeButton(*b);
+                     &overviewTab, &rackTab, &bankA, &bankB, &diagnostics }) makeButton(*b);
     addAndMakeVisible(overview); addAndMakeVisible(safeEditors);
     makeButton(remoteSettings);
     remoteSettings.onClick = [this] { showRemoteSettings(); };
@@ -139,7 +160,6 @@ MainComponent::MainComponent()
     bankA.onClick = [this] { bank = 0; if (dockOpen) { closeEditors(); selected %= 16; rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
     bankB.onClick = [this] { if (engine.getActiveRackCount() <= 16) return; bank = 1; if (dockOpen) { closeEditors(); selected = juce::jmin(engine.getActiveRackCount() - 1, 16 + selected % 16); rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
     diagnostics.onClick = [] { gsuite::diagnosticsFolder().startAsProcess(); };
-    wavesHelp.onClick = [this] { wavesMenu(); };
     stop.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff843a47));
     live.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff205d51));
     for (auto* label : { &title, &subtitle, &rackTitle, &routingTitle, &inputLabel,
@@ -319,9 +339,8 @@ void MainComponent::resized()
     const int right = getWidth() - 16, bottom = getHeight() - 61;
     title.setBounds(16, 9, 220, 29); subtitle.setBounds(17, 34, 420, 17);
     rackCountSelector.setBounds(270, 13, 132, 30);
-    remoteSettings.setBounds(right - 720, 13, 160, 30);
-    audio.setBounds(right - 548, 13, 108, 30); plugins.setBounds(right - 432, 13, 135, 30);
-    wavesHelp.setBounds(right - 289, 13, 100, 30);
+    remoteSettings.setBounds(right - 612, 13, 160, 30);
+    audio.setBounds(right - 440, 13, 108, 30); plugins.setBounds(right - 324, 13, 135, 30);
     open.setBounds(right - 181, 13, 90, 30); save.setBounds(right - 83, 13, 83, 30);
     overviewTab.setBounds(16, 65, 130, 28); rackTab.setBounds(152, 65, 96, 28);
     bankA.setBounds(270, 65, 145, 28); bankB.setBounds(421, 65, 145, 28);
@@ -366,14 +385,21 @@ void MainComponent::resized()
     gainLabel.setBounds(side, 442, 250, 25); gain.setBounds(side, 475, 250, 31);
     meter.setBounds(side, 534, 252, 40); latencyLabel.setBounds(side, 590, 254, 69);
     clearClip.setBounds(side, 679, 114, 28);
-    const int dockX = getWidth() - 614;
+   #if JUCE_MAC
+    const int dockWidth = juce::roundToInt(getWidth() * 0.73f);
+    const int dockSidebar = 156;
+   #else
+    const int dockWidth = 600;
+    const int dockSidebar = 197;
+   #endif
+    const int dockX = getWidth() - dockWidth - 14;
     const int dockY = 111, dockH = getHeight() - 190;
-    dockBackground.setBounds(dockX, dockY, 600, dockH);
-    dockTitle.setBounds(dockX + 12, dockY + 12, 490, 29);
-    dockClose.setBounds(dockX + 518, dockY + 12, 72, 28);
+    dockBackground.setBounds(dockX, dockY, dockWidth, dockH);
+    dockTitle.setBounds(dockX + 12, dockY + 12, dockWidth - 110, 29);
+    dockClose.setBounds(dockX + dockWidth - 82, dockY + 12, 72, 28);
     for (int i = 0; i < RackEngine::slotCount; ++i)
-        dockSlots[(size_t) i].setBounds(dockX + 12, dockY + 55 + i * 52, 185, 46);
-    dockViewport.setBounds(dockX + 207, dockY + 55, 383, dockH - 67);
+        dockSlots[(size_t) i].setBounds(dockX + 12, dockY + 55 + i * 52, dockSidebar - 12, 46);
+    dockViewport.setBounds(dockX + dockSidebar + 10, dockY + 55, dockWidth - dockSidebar - 20, dockH - 67);
     status.setBounds(16, bottom, getWidth() - 415, 49);
     live.setBounds(right - 370, bottom + 6, 175, 39);
     stop.setBounds(right - 185, bottom + 6, 185, 39);
@@ -614,7 +640,15 @@ void MainComponent::timerCallback()
             engine.knownPlugins.addType(desc);
         }
         const auto report = wavesScan->report;
-        wavesScan.reset(); wavesHelp.setButtonText("Waves / CLA"); refresh();
+        wavesScan.reset();
+        if (auto* dialog = dynamic_cast<juce::DialogWindow*>(pluginPanel.getComponent()))
+            if (auto* search = dynamic_cast<PluginSearchPanel*>(dialog->getContentComponent()))
+            {
+                search->waves.setButtonText("Waves / CLA");
+                search->waves.setEnabled(true);
+                search->list->setEnabled(true);
+            }
+        refresh();
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Resultado Waves / WaveShell", report);
     }
     if (const int request = midiRemote.takeSelectedRack(); request >= 0 && request < engine.getActiveRackCount())
@@ -704,7 +738,7 @@ void MainComponent::timerCallback()
         + " dBFS" + (engine.outputClipped.load() ? " CLIP" : ""), juce::dontSendNotification);
     // Configuration operations are deliberately unavailable while a scanner/device panel is open.
     live.setEnabled(pluginPanel == nullptr && devicePanel == nullptr && wavesScan == nullptr);
-    plugins.setEnabled(wavesScan == nullptr); wavesHelp.setEnabled(wavesScan == nullptr);
+    plugins.setEnabled(wavesScan == nullptr);
 }
 
 void MainComponent::showAudio()
@@ -751,14 +785,18 @@ void MainComponent::showPlugins()
     juce::DialogWindow::LaunchOptions options;
     options.dialogTitle = "Plugins VST3 - escanea con el audio silenciado";
     options.dialogBackgroundColour = panel; options.useNativeTitleBar = true;
-    options.resizable = true; options.content.setOwned(list);
+    juce::Component::SafePointer<MainComponent> safe(this);
+    options.resizable = true;
+    options.content.setOwned(new PluginSearchPanel(list, [safe](juce::Component& anchor)
+    {
+        if (safe) safe->wavesMenu(anchor);
+    }));
     pluginPanel = options.launchAsync();
 }
 
 void MainComponent::choosePlugin(int slot)
 {
     const auto types = engine.knownPlugins.getTypes();
-    if (types.isEmpty()) { showPlugins(); return; }
     const int rack = selected;
     juce::Component::SafePointer<MainComponent> safe(this);
     auto picker = std::make_unique<GsuitePluginPicker>(types,
@@ -773,7 +811,9 @@ void MainComponent::choosePlugin(int slot)
             safe->message(error);
             safe->refresh();
             if (error.isEmpty() && safe->overviewMode) safe->openDock(slot);
-        });
+        },
+        [safe] { if (safe) safe->showPlugins(); },
+        [safe](juce::Component& anchor) { if (safe) safe->wavesMenu(anchor); });
     juce::Rectangle<int> anchor;
     if (overviewMode)
     {
@@ -809,11 +849,6 @@ void MainComponent::updateDock()
 void MainComponent::openDock(int slot)
 {
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
-   #if JUCE_MAC
-    // Overview shares the native editor window used by Rack on macOS.
-    if (slot >= 0 && slot < RackEngine::slotCount)
-        openEditor(slot);
-   #else
     if (slot >= 0 && slot < RackEngine::slotCount
         && engine.racks[(size_t) selected]->slots[(size_t) slot].plugin)
         lastPluginSlots[(size_t) selected] = slot;
@@ -853,7 +888,6 @@ void MainComponent::openDock(int slot)
         }
     }
     updateDock();
-   #endif
 }
 
 void MainComponent::showOverviewRouting(int rackIndex, bool input, juce::Rectangle<int> target)
@@ -1090,7 +1124,14 @@ void MainComponent::openEditor(int slot, bool forceGeneric)
 void MainComponent::explainWaves()
 {
     juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Waves / CLA - VST3",
-juce::String::fromUTF8(
+   #if JUCE_MAC
+        juce::String::fromUTF8(
+            "Instala y activa Waves con Waves Central. Escanea WaveShell en "
+            "/Library/Audio/Plug-Ins/VST3 o ~/Library/Audio/Plug-Ins/VST3. "
+            "Elige la variante Mono o Stereo según tu rack. "
+            "Si el editor del fabricante no abre, prueba Editor seguro.")
+   #else
+        juce::String::fromUTF8(
         "Busca los archivos WaveShell...VST3...x64.vst3 en:\n"
         "C:\\Program Files\\Common Files\\VST3\n\n"
         "La carpeta C:\\Program Files (x86)\\Waves\\Plug-Ins V15 contiene los componentes internos. "
@@ -1098,7 +1139,9 @@ juce::String::fromUTF8(
         "En Escanear VST3 > Opciones, vuelve a buscar VST3 y reintenta los archivos excluidos si una búsqueda anterior falló. "
         "Elige la variante Mono o Stereo que coincida con el rack. Comprueba la activación en Waves Central.\n\n"
         "Editor seguro abre los parámetros sin la interfaz del fabricante. Desactívalo para probar la ventana original. "
-        "Diagnóstico abre la carpeta del registro diagnostico.log."));
+        "Diagnóstico abre la carpeta del registro diagnostico.log.")
+   #endif
+    );
 }
 
 void MainComponent::session(bool saving)
@@ -1189,23 +1232,25 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (networkRemote.configure(networkTest).isNotEmpty()) return 34;
     if (engine.loadPlugin(16, 0, *descriptions[0]).isNotEmpty()
         || engine.loadPlugin(16, 2, *descriptions[0]).isNotEmpty()) return 35;
+   #if JUCE_MAC
+    safeEditors.setToggleState(false, juce::dontSendNotification);
+   #endif
     selected = 16; openDock(2); selected = 0;
     followNetworkChannel(0);
     if (selected != 16 || bank != 1 || !overviewMode) return 36;
+    if (!dockOpen || dockSlot != 2 || dockViewport.getViewedComponent() == nullptr) return 36;
    #if JUCE_MAC
-    if (dockOpen || dockViewport.getViewedComponent() != nullptr
-        || editors.size() != 1 || !editors.front()->isOnDesktop()
-        || !editors.front()->isUsingNativeTitleBar() || !editors.front()->isVisible()
-        || editors.front()->processor != engine.racks[16]->slots[2].plugin.get()
-        || editors.front()->getContentComponent() == nullptr) return 36;
-    auto* editorWindow = editors.front().get();
-    editorWindow->closeButtonPressed();
-    if (editorWindow->isVisible() || !overviewMode) return 39;
-    openDock(2);
-    if (editors.size() != 1 || editors.front().get() != editorWindow
-        || !editorWindow->isVisible()) return 39;
-   #else
-    if (dockSlot != 2 || dockViewport.getViewedComponent() == nullptr) return 36;
+    auto* embedded = dockViewport.getViewedComponent();
+    if (!editors.empty() || embedded->getPeer() != getPeer()) return 39;
+    const auto savedSize = getLocalBounds();
+    embedded->setSize(1300, 900);
+    setSize(1120, 820);
+    if (!dockViewport.getLocalBounds().contains(embedded->getBoundsInParent())) return 40;
+    setSize(1600, 980);
+    if (!dockViewport.getLocalBounds().contains(embedded->getBoundsInParent())) return 41;
+    dockClose.onClick();
+    if (dockOpen || !overviewMode || dockViewport.getViewedComponent() != nullptr) return 42;
+    setSize(savedSize.getWidth(), savedSize.getHeight());
    #endif
     followNetworkChannel(1); // explicitly unassigned
     if (selected != 16) return 37;
@@ -1226,37 +1271,54 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
 void MainComponent::startWavesScan(const juce::StringArray& paths)
 {
     if (wavesScan) return;
-    if (pluginPanel) { message("Cierra primero la ventana Escanear VST3."); return; }
+    PluginSearchPanel* search = nullptr;
+    if (auto* dialog = dynamic_cast<juce::DialogWindow*>(pluginPanel.getComponent()))
+        search = dynamic_cast<PluginSearchPanel*>(dialog->getContentComponent());
+    if (search != nullptr && search->list->isScanning())
+    {
+        message("Espera a que termine el escaneo VST3.");
+        return;
+    }
     engine.disarm();
     wavesScan = std::make_unique<WaveShellScan>(paths);
-    wavesHelp.setButtonText("Buscando...");
-    live.setEnabled(false); plugins.setEnabled(false); wavesHelp.setEnabled(false);
+    if (search != nullptr)
+    {
+        search->waves.setButtonText("Buscando...");
+        search->waves.setEnabled(false);
+        search->list->setEnabled(false);
+    }
+    live.setEnabled(false); plugins.setEnabled(false);
     wavesScan->startThread();
 }
 
-void MainComponent::wavesMenu()
+void MainComponent::wavesMenu(juce::Component& anchor)
 {
     juce::PopupMenu menu;
-    menu.addItem(1, "Buscar todos los WaveShell instalados");
-    menu.addItem(2, "Seleccionar un WaveShell VST3...");
+    menu.addItem(1, "Buscar todos los WaveShell instalados", !wavesScan);
+    menu.addItem(2, "Seleccionar un WaveShell VST3...", !wavesScan);
     menu.addItem(3, "Instrucciones Waves / CLA");
     juce::Component::SafePointer<MainComponent> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(wavesHelp), [safe](int choice)
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&anchor), [safe](int choice)
     {
         if (!safe) return;
         if (choice == 1) safe->startWavesScan();
         if (choice == 3) safe->explainWaves();
         if (choice == 2)
         {
-            safe->chooser = std::make_unique<juce::FileChooser>("Selecciona WaveShell...VST3...x64.vst3",
-                juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory).getChildFile("Common Files/VST3"), "*.vst3");
+            const auto root =
+               #if JUCE_MAC
+                juce::File("/Library/Audio/Plug-Ins/VST3");
+               #else
+                juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory).getChildFile("Common Files/VST3");
+               #endif
+            safe->chooser = std::make_unique<juce::FileChooser>("Selecciona un WaveShell VST3", root, "*.vst3");
             safe->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                 | juce::FileBrowserComponent::canSelectDirectories, [safe](const juce::FileChooser& fc)
             {
                 if (!safe || fc.getResult() == juce::File()) return;
                 const auto file = fc.getResult();
                 if (!file.hasFileExtension(".vst3") || !file.getFileName().startsWithIgnoreCase("WaveShell"))
-                { safe->message("Selecciona el archivo WaveShell...VST3...x64.vst3, no la carpeta Plug-Ins V15 ni un .bundle."); return; }
+                { safe->message(juce::String::fromUTF8("Selecciona el archivo o paquete WaveShell con extensión .vst3.")); return; }
                 juce::StringArray paths; paths.add(file.getFullPathName()); safe->startWavesScan(paths);
             });
         }
