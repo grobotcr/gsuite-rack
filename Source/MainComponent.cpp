@@ -809,6 +809,11 @@ void MainComponent::updateDock()
 void MainComponent::openDock(int slot)
 {
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
+   #if JUCE_MAC
+    // Overview shares the native editor window used by Rack on macOS.
+    if (slot >= 0 && slot < RackEngine::slotCount)
+        openEditor(slot);
+   #else
     if (slot >= 0 && slot < RackEngine::slotCount
         && engine.racks[(size_t) selected]->slots[(size_t) slot].plugin)
         lastPluginSlots[(size_t) selected] = slot;
@@ -848,6 +853,7 @@ void MainComponent::openDock(int slot)
         }
     }
     updateDock();
+   #endif
 }
 
 void MainComponent::showOverviewRouting(int rackIndex, bool input, juce::Rectangle<int> target)
@@ -1185,8 +1191,22 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
         || engine.loadPlugin(16, 2, *descriptions[0]).isNotEmpty()) return 35;
     selected = 16; openDock(2); selected = 0;
     followNetworkChannel(0);
-    if (selected != 16 || bank != 1 || !overviewMode || dockSlot != 2
-        || dockViewport.getViewedComponent() == nullptr) return 36;
+    if (selected != 16 || bank != 1 || !overviewMode) return 36;
+   #if JUCE_MAC
+    if (dockOpen || dockViewport.getViewedComponent() != nullptr
+        || editors.size() != 1 || !editors.front()->isOnDesktop()
+        || !editors.front()->isUsingNativeTitleBar() || !editors.front()->isVisible()
+        || editors.front()->processor != engine.racks[16]->slots[2].plugin.get()
+        || editors.front()->getContentComponent() == nullptr) return 36;
+    auto* editorWindow = editors.front().get();
+    editorWindow->closeButtonPressed();
+    if (editorWindow->isVisible() || !overviewMode) return 39;
+    openDock(2);
+    if (editors.size() != 1 || editors.front().get() != editorWindow
+        || !editorWindow->isVisible()) return 39;
+   #else
+    if (dockSlot != 2 || dockViewport.getViewedComponent() == nullptr) return 36;
+   #endif
     followNetworkChannel(1); // explicitly unassigned
     if (selected != 16) return 37;
     engine.setActiveRackCount(8);
