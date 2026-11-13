@@ -30,8 +30,8 @@ public:
     juce::TextButton waves { "Waves / CLA" };
 };
 
-const juce::Colour background(0xff16191e), panel(0xff252a31), accent(0xff68b8e8),
-    secondary(0xffb0b7c1), danger(0xffee6868);
+const juce::Colour background(0xff181a1b), panel(0xff2c3030), accent = rackFinish::amber,
+    secondary(0xffd2cfbf), danger(0xffee6868), activePlate(0xff64502f);
 juce::String db(float level)
 {
     return level <= 0.00001f ? "-inf" : juce::String(juce::Decibels::gainToDecibels(level), 1);
@@ -65,7 +65,7 @@ MainComponent::PluginWindow::PluginWindow(juce::AudioPluginInstance& plugin, boo
 void MainComponent::makeButton(juce::Button& b)
 {
     addAndMakeVisible(b);
-    b.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff353b44));
+    b.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff393c3c));
     b.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
 }
 
@@ -166,14 +166,14 @@ MainComponent::MainComponent()
                         &outputLabel, &gainLabel, &status, &meter, &latencyLabel })
         addAndMakeVisible(*label);
     title.setText("G-RACK", juce::dontSendNotification);
-    title.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
-    title.setColour(juce::Label::textColourId, juce::Colours::white);
+    title.setFont(rackFinish::lettering(25.0f, true));
+    title.setColour(juce::Label::textColourId, accent);
     #if JUCE_WINDOWS
     subtitle.setText("VST3 LIVE HOST  /  WINDOWS x64  /  ALPHA 0.4", juce::dontSendNotification);
    #else
     subtitle.setText("VST3 LIVE HOST  /  MAC EDITION  /  ALPHA 0.4", juce::dontSendNotification);
    #endif
-    subtitle.setFont(juce::Font(juce::FontOptions(12.0f)));
+    subtitle.setFont(rackFinish::digits(10.5f));
     addAndMakeVisible(rackCountSelector);
     for (int count : { 8, 16, 24, 32 })
         rackCountSelector.addItem(juce::String(count) + " canales", count);
@@ -294,15 +294,28 @@ void MainComponent::message(const juce::String& text)
 void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(background);
-    g.setColour(panel); g.fillRect(0, 0, getWidth(), 57);
-    g.setColour(juce::Colour(0xff30363f)); g.fillRect(0, 58, getWidth(), 42);
-    g.setColour(accent); g.fillRect(0, 0, getWidth(), 2);
+    const float w = (float) getWidth(), h = (float) getHeight();
+    rackFinish::metal(g, { 5, 4, w - 10, 53 }, juce::Colour(0xff4f5151), juce::Colour(0xff252727));
+    rackFinish::metal(g, { 5, 58, w - 10, 43 }, juce::Colour(0xff383a3b), juce::Colour(0xff242626));
+    rackFinish::metal(g, { 5, h - 64, w - 10, 60 }, juce::Colour(0xff353737), juce::Colour(0xff222424));
+    // Hairline grain restricted to the badge so the moving meters stay legible.
+    for (int y = 8; y < 54; y += 3)
+    {
+        g.setColour(juce::Colours::white.withAlpha(y % 2 ? 0.027f : 0.045f));
+        g.drawHorizontalLine(y, 12.0f, 253.0f);
+    }
+    g.setColour(accent.withAlpha(0.58f));
+    g.fillRect(36, 54, 213, 1);
+    rackFinish::screw(g, 22.0f, 19.0f);
+    rackFinish::screw(g, w - 23.0f, 50.0f);
+    rackFinish::screw(g, 12.0f, h - 13.0f);
+    rackFinish::screw(g, w - 12.0f, h - 13.0f);
     if (!overviewMode)
     {
-        g.setColour(panel);
-        g.fillRect(199, 111, getWidth() - 211, getHeight() - 188);
-        g.setColour(juce::Colour(0xff1c2026));
-        g.fillRect(getWidth() - 304, 115, 288, getHeight() - 195);
+        rackFinish::metal(g, { 199, 111, w - 211, h - 188 },
+                          juce::Colour(0xff3b3d3d), juce::Colour(0xff222525));
+        rackFinish::metal(g, { w - 304, 115, 288, h - 195 },
+                          juce::Colour(0xff303232), juce::Colour(0xff171a1a));
     }
 }
 
@@ -328,8 +341,8 @@ void MainComponent::setOverview(bool enabled)
         for (juce::Component* child : std::initializer_list<juce::Component*> { static_cast<juce::Component*>(&row.choose), &row.edit,
             &row.remove, &row.up, &row.down, &row.bypass, &row.parameters })
             child->setVisible(!enabled);
-    overviewTab.setColour(juce::TextButton::buttonColourId, enabled ? juce::Colour(0xff386486) : panel);
-    rackTab.setColour(juce::TextButton::buttonColourId, !enabled ? juce::Colour(0xff386486) : panel);
+    overviewTab.setColour(juce::TextButton::buttonColourId, enabled ? juce::Colour(0xff64502f) : panel);
+    rackTab.setColour(juce::TextButton::buttonColourId, !enabled ? juce::Colour(0xff64502f) : panel);
     bankA.setVisible(enabled); bankB.setVisible(enabled && engine.getActiveRackCount() > 16);
     resized(); repaint();
 }
@@ -337,7 +350,7 @@ void MainComponent::setOverview(bool enabled)
 void MainComponent::resized()
 {
     const int right = getWidth() - 16, bottom = getHeight() - 61;
-    title.setBounds(16, 9, 220, 29); subtitle.setBounds(17, 34, 420, 17);
+    title.setBounds(35, 7, 220, 29); subtitle.setBounds(36, 34, 235, 17);
     rackCountSelector.setBounds(270, 13, 132, 30);
     remoteSettings.setBounds(right - 612, 13, 160, 30);
     audio.setBounds(right - 440, 13, 108, 30); plugins.setBounds(right - 324, 13, 135, 30);
@@ -431,8 +444,8 @@ void MainComponent::updateOverviewGains()
         overviewGains[(size_t) col].setBounds(overview.getX() + juce::roundToInt((col + 0.5f) * stripWidth) - width / 2,
             overview.getY() + overview.getHeight() - 136, width, 43);
     }
-    bankA.setColour(juce::TextButton::buttonColourId, bank == 0 ? juce::Colour(0xff386486) : panel);
-    bankB.setColour(juce::TextButton::buttonColourId, bank == 1 ? juce::Colour(0xff386486) : panel);
+    bankA.setColour(juce::TextButton::buttonColourId, bank == 0 ? juce::Colour(0xff64502f) : panel);
+    bankB.setColour(juce::TextButton::buttonColourId, bank == 1 ? juce::Colour(0xff64502f) : panel);
     const bool previous = refreshing;
     refreshing = true;
     for (int col = 0; col < 16; ++col)
@@ -466,11 +479,13 @@ void MainComponent::Overview::paint(juce::Graphics& g)
         const auto& r = *owner.engine.racks[(size_t) index];
         const float x = col * cw;
         const auto strip = juce::Rectangle<float>(x + 2, 2, cw - 4, (float) height - 4);
-        g.setColour(juce::Colour(index == owner.selected ? 0xff303c49 : 0xff262b32));
-        g.fillRect(strip);
-        g.setColour(index == owner.selected ? accent : juce::Colour(0xff788591));
-        g.fillRect(x + 2.0f, 2.0f, cw - 4.0f, 4.0f);
-        g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
+        const bool selectedStrip = index == owner.selected;
+        rackFinish::metal(g, strip, juce::Colour(selectedStrip ? 0xff51493a : 0xff434646),
+                          juce::Colour(selectedStrip ? 0xff2e2920 : 0xff252828));
+        g.setColour(selectedStrip ? accent : juce::Colour(0xff666967));
+        g.fillRect(x + 7.0f, 5.0f, cw - 14.0f, 2.0f);
+        g.setColour(selectedStrip ? accent : juce::Colour(0xffeee9d9));
+        g.setFont(rackFinish::digits(15.0f));
         g.drawText(juce::String(index + 1).paddedLeft('0', 2), (int) x + 5, 10, (int) cw - 10, 23, juce::Justification::centred);
         g.setColour(juce::Colours::white); g.setFont(12.0f);
         g.drawText(r.name, (int) x + 4, 37, (int) cw - 8, 23, juce::Justification::centred, true);
@@ -484,9 +499,12 @@ void MainComponent::Overview::paint(juce::Graphics& g)
         {
             const auto& s = r.slots[(size_t) slot];
             const int sy = 144 + juce::roundToInt(slot * slotHeight);
-            g.setColour(juce::Colour(s.plugin ? (s.bypass.load() ? 0xff514739 : 0xff249bc6) : 0xff1a1e24));
-            g.fillRect(x + 6, (float) sy, cw - 12, slotHeight - 5);
-            g.setColour(s.plugin ? juce::Colour(0xff071c26) : juce::Colour(0xff66717f));
+            const bool bypassed = s.plugin && s.bypass.load();
+            const auto slotColour = !s.plugin ? juce::Colour(0xff202323)
+                : (bypassed ? juce::Colour(0xff554e43) : activePlate);
+            rackFinish::metal(g, { x + 6, (float) sy, cw - 12, slotHeight - 5 },
+                              slotColour.brighter(0.17f), slotColour.darker(0.22f));
+            g.setColour(s.plugin ? juce::Colour(0xfff9e8c8) : juce::Colour(0xffa3a8a3));
             g.setFont(11.0f);
             g.drawFittedText(s.plugin ? s.description.name : "+", (int) x + 7, sy + 3,
                 (int) cw - 14, (int) slotHeight - 10, juce::Justification::centred, 2);
@@ -500,12 +518,14 @@ void MainComponent::Overview::paint(juce::Graphics& g)
             g.setColour(secondary); g.setFont(9.0f);
             g.drawText(label, (int) x + dx - 5, meterY - 15, 24, 14, juce::Justification::centred);
             g.setColour(juce::Colour(0xff101419));
-            g.fillRect((int) x + dx, meterY, 15, meterH);
+            g.fillRoundedRectangle(x + dx - 1.0f, (float) meterY - 1.0f, 17.0f, (float) meterH + 2.0f, 2.0f);
             const int fill = juce::roundToInt(level * meterH);
             g.setColour(peak >= 1.0f ? danger :
                 dB >= -6.0f ? juce::Colour(0xffffbc59) : juce::Colour(0xff70d390));
-            g.fillRect((int) x + dx, meterY + meterH - fill, 15, fill);
-            g.setColour(juce::Colours::white); g.setFont(9.0f);
+            for (int lit = 0; lit < fill; lit += 5)
+                g.fillRect((int) x + dx + 1, meterY + meterH - lit - juce::jmin(3, fill - lit),
+                           13, juce::jmin(3, fill - lit));
+            g.setColour(juce::Colours::white); g.setFont(rackFinish::digits(9.0f));
             g.drawFittedText(dB <= -60.0f ? juce::String::fromUTF8("-∞") : juce::String(dB, 0),
                 (int) x + dx - 7, meterY + meterH + 2, 30, 14, juce::Justification::centred, 1);
         };
@@ -517,8 +537,10 @@ void MainComponent::Overview::paint(juce::Graphics& g)
             (int) x + 4, height - 72, (int) cw - 8, 19, juce::Justification::centred);
         g.drawText(juce::String(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), 1) + " dB",
             (int) x + 3, height - 51, (int) cw - 6, 18, juce::Justification::centred);
-        g.setColour(r.mute.load() ? danger : juce::Colour(0xff255f41));
-        g.fillRect(x + 7.0f, (float) height - 29.0f, cw - 14.0f, 22.0f);
+        const bool muted = r.mute.load();
+        rackFinish::metal(g, { x + 7, (float) height - 29, cw - 14, 22 },
+                          juce::Colour(muted ? 0xff9d4946 : 0xff3c5848),
+                          juce::Colour(muted ? 0xff532629 : 0xff22352a));
         g.setColour(juce::Colours::white);
         g.drawText(r.mute.load() ? "MUTE" : "ON", (int) x + 7, height - 29, (int) cw - 14, 22, juce::Justification::centred);
     }
@@ -566,7 +588,7 @@ void MainComponent::Overview::mouseDown(const juce::MouseEvent& e)
 
 void MainComponent::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool isSelected)
 {
-    if (isSelected) { g.setColour(juce::Colour(0xff253e45)); g.fillRoundedRectangle(2, 1, (float) width - 4, (float) height - 2, 6); }
+    if (isSelected) { g.setColour(juce::Colour(0xff433724)); g.fillRoundedRectangle(2, 1, (float) width - 4, (float) height - 2, 6); }
     g.setColour(isSelected ? accent : secondary); g.setFont(14.0f);
     g.drawText(juce::String(row + 1).paddedLeft('0', 2) + "  " + engine.racks[(size_t) row]->name,
                12, 0, width - 18, height, juce::Justification::centredLeft, true);
@@ -842,7 +864,7 @@ void MainComponent::updateDock()
         button.setButtonText(juce::String(i + 1) + "  " +
             (slot.plugin ? slot.description.name : juce::String::fromUTF8("+ Añadir plugin")));
         button.setColour(juce::TextButton::buttonColourId,
-            i == dockSlot ? juce::Colour(0xff386486) : juce::Colour(0xff303942));
+            i == dockSlot ? juce::Colour(0xff64502f) : juce::Colour(0xff333636));
     }
 }
 
