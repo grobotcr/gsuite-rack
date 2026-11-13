@@ -21,7 +21,26 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0; }
     bool hasEditor() const override { return true; }
-    juce::AudioProcessorEditor* createEditor() override { return new juce::GenericAudioProcessorEditor(*this); }
+    juce::AudioProcessorEditor* createEditor() override
+    {
+       #if JUCE_MAC
+        // A fixed-size native VST3 editor, independent of JUCE's generic
+        // parameter widgets inside the plugin binary.
+        struct Editor final : juce::AudioProcessorEditor
+        {
+            explicit Editor(TestEffect& effect) : juce::AudioProcessorEditor(effect) { setSize(1300, 900); }
+            void paint(juce::Graphics& g) override
+            {
+                g.fillAll(juce::Colours::darkslategrey);
+                g.setColour(juce::Colours::orange);
+                g.fillRect(getLocalBounds().reduced(8).removeFromRight(40));
+            }
+        };
+        return new Editor(*this);
+       #else
+        return new juce::GenericAudioProcessorEditor(*this);
+       #endif
+    }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
