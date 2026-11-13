@@ -95,6 +95,10 @@ void RackEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
     playHead.rate = sampleRate.load();
     blockSize = device->getCurrentBufferSizeSamples();
     capacity = juce::jmax(1, blockSize.load());
+    const auto inputs = device->getActiveInputChannels();
+    const auto outputs = device->getActiveOutputChannels();
+    inputPortMap = gsuite::makePortMap([&](int port) { return inputs[port]; });
+    outputPortMap = gsuite::makePortMap([&](int port) { return outputs[port]; });
     inputLatency = device->getInputLatencyInSamples();
     outputLatency = device->getOutputLatencyInSamples();
     for (auto& r : racks) prepare(*r);
@@ -189,7 +193,7 @@ void RackEngine::audioDeviceIOCallbackWithContext(const float* const* in, int nu
         float ip = 0, op = 0;
         for (int c = 0; c < r.channels; ++c)
         {
-            gsuite::copyInput(in, numIn, r.input[(size_t) c], r.buffer.getWritePointer(c), n);
+            gsuite::copyInput(in, numIn, gsuite::callbackPort(inputPortMap, r.input[(size_t) c]), r.buffer.getWritePointer(c), n);
 
         }
         r.smoothedInputGain.setTargetValue(r.inputGain.load());
@@ -233,7 +237,7 @@ void RackEngine::audioDeviceIOCallbackWithContext(const float* const* in, int nu
         for (int c = 0; c < r.channels; ++c)
         {
             op = juce::jmax(op, r.buffer.getMagnitude(c, 0, n));
-            gsuite::sumOutput(out, numOut, r.output[(size_t) c], r.buffer.getReadPointer(c), n);
+            gsuite::sumOutput(out, numOut, gsuite::callbackPort(outputPortMap, r.output[(size_t) c]), r.buffer.getReadPointer(c), n);
         }
         r.inputPeak = ip; r.outputPeak = op;
     }
