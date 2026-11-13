@@ -413,6 +413,7 @@ juce::String RackEngine::saveSession(const juce::File& file)
     const juce::ScopedLock guard(lock);
     juce::XmlElement root("GSUITE_SESSION"); root.setAttribute("version", 1);
     root.setAttribute("activeRacks", activeRackCount.load());
+    root.setAttribute("sessionId", sessionId);
     root.setAttribute("bpm", playHead.bpm.load());
     root.setAttribute("notes", sessionNotes);
     for (int group = 0; group < muteGroupCount; ++group)
@@ -470,6 +471,10 @@ juce::String RackEngine::loadSession(const juce::File& file)
         return "Tempo de sesión fuera de rango.";
     const auto savedNotes = root->getStringAttribute("notes");
     if (savedNotes.length() > 16384) return "Notas de sesión demasiado largas.";
+    auto savedSessionId = root->getStringAttribute("sessionId");
+    if (savedSessionId.isEmpty()) savedSessionId = juce::Uuid().toString();
+    if (savedSessionId.length() > 64 || !savedSessionId.containsOnly("0123456789abcdefABCDEF-"))
+        return "Identificador de sesión no válido.";
     std::array<juce::String, hotPluginCount> stagedHot {};
     for (int i = 0; i < hotPluginCount; ++i)
     {
@@ -549,6 +554,7 @@ juce::String RackEngine::loadSession(const juce::File& file)
     activeRackCount = savedCount;
     playHead.bpm = savedBpm;
     sessionNotes = savedNotes;
+    sessionId = savedSessionId;
     hotPlugins = std::move(stagedHot);
     for (int group = 0; group < muteGroupCount; ++group)
         mutedGroups[(size_t) group] = stagedGroups[(size_t) group];

@@ -86,7 +86,7 @@ MainComponent::MainComponent()
     for (auto* b : { &audio, &plugins, &save, &open, &live, &stop, &clearClip,
                      &overviewTab, &rackTab, &patchTab, &showTab, &sessionsTab,
                      &settingsTab, &bankA, &bankB, &diagnostics, &tapTempo,
-                     &snapshotSave, &snapshotRecall }) makeButton(*b);
+                     &snapshotSave, &snapshotRecall, &importKeys, &exportKeys, &clearKeys }) makeButton(*b);
     addAndMakeVisible(overview); addAndMakeVisible(safeEditors);
     addAndMakeVisible(patchPanel);
     for (auto* label : { &tempoLabel, &settingsAudioLabel, &settingsControlLabel,
@@ -98,6 +98,25 @@ MainComponent::MainComponent()
     }
     addAndMakeVisible(snapshotSelector);
     addAndMakeVisible(sessionNotes);
+    addAndMakeVisible(tempoInput);
+    tempoInput.setInputRestrictions(5, "0123456789.");
+    tempoInput.setText("120", juce::dontSendNotification);
+    tempoInput.onReturnKey = [this]
+    {
+        const double value = tempoInput.getText().getDoubleValue();
+        if (value >= 20.0 && value <= 300.0) engine.playHead.bpm = value;
+        tempoInput.setText(juce::String(engine.playHead.bpm.load(), 1), juce::dontSendNotification);
+        tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM", juce::dontSendNotification);
+        tempoInput.giveAwayKeyboardFocus();
+    };
+    tempoInput.onFocusLost = tempoInput.onReturnKey;
+    importKeys.onClick = [this] { keyAssignments(false); };
+    exportKeys.onClick = [this] { keyAssignments(true); };
+    clearKeys.onClick = [this]
+    {
+        for (int i = 0; i < RackEngine::macroCount; ++i) engine.setMacroAction(i, 0);
+        updateActionButtons();
+    };
     sessionNotes.setMultiLine(true);
     sessionNotes.setReturnKeyStartsNewLine(true);
     sessionNotes.setTextToShowWhenEmpty("Notas de esta sesión", juce::Colours::grey);
@@ -142,6 +161,7 @@ MainComponent::MainComponent()
         }
         else tapCount = 0;
         lastTapMs = now;
+        tempoInput.setText(juce::String(engine.playHead.bpm.load(), 1), juce::dontSendNotification);
         tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM",
                            juce::dontSendNotification);
     };
@@ -375,6 +395,7 @@ MainComponent::MainComponent()
     lastPluginSlots.fill(-1);
     loadNetworkSettings();
     tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM", juce::dontSendNotification);
+    tempoInput.setText(juce::String(engine.playHead.bpm.load(), 1), juce::dontSendNotification);
     refreshSnapshots();
     startTimerHz(12);
 }
@@ -495,15 +516,22 @@ void MainComponent::setPage(Page next)
     if (next == Page::patch) patchPanel.refresh();
     for (auto& button : showMacroButtons) button.setVisible(showPage);
     for (auto& button : hotButtons) button.setVisible(showPage);
-    for (auto* widget : { static_cast<juce::Component*>(&tapTempo), &tempoLabel,
+    for (juce::Component* widget : std::initializer_list<juce::Component*> {
+                          static_cast<juce::Component*>(&tapTempo),
+                          static_cast<juce::Component*>(&tempoInput),
+                          static_cast<juce::Component*>(&importKeys),
+                          static_cast<juce::Component*>(&exportKeys),
+                          static_cast<juce::Component*>(&clearKeys), &tempoLabel,
                           &showKeysLabel, &showHotLabel }) widget->setVisible(showPage);
-    for (auto* widget : { static_cast<juce::Component*>(&snapshotSave),
+    for (juce::Component* widget : std::initializer_list<juce::Component*> {
+                          static_cast<juce::Component*>(&snapshotSave),
                           static_cast<juce::Component*>(&snapshotRecall),
                           static_cast<juce::Component*>(&snapshotSelector),
                           static_cast<juce::Component*>(&sessionNotes), &sessionNotesLabel,
                           static_cast<juce::Component*>(&save), static_cast<juce::Component*>(&open) })
         widget->setVisible(sessionPage);
-    for (auto* widget : { static_cast<juce::Component*>(&safeEditors),
+    for (juce::Component* widget : std::initializer_list<juce::Component*> {
+                          static_cast<juce::Component*>(&safeEditors),
                           static_cast<juce::Component*>(&diagnostics),
                           static_cast<juce::Component*>(&remoteSettings),
                           static_cast<juce::Component*>(&audio), static_cast<juce::Component*>(&plugins),
@@ -596,7 +624,11 @@ void MainComponent::resized()
         hotButtons[(size_t) i].setBounds(64 + half + (i % 3) * (hotWidth + 10),
             183 + (i / 3) * 83, hotWidth, 65);
     tempoLabel.setBounds(42, juce::jmin(getHeight() - 196, 546), 190, 32);
-    tapTempo.setBounds(230, juce::jmin(getHeight() - 196, 546), 85, 33);
+    tempoInput.setBounds(230, juce::jmin(getHeight() - 196, 546), 78, 33);
+    tapTempo.setBounds(315, juce::jmin(getHeight() - 196, 546), 85, 33);
+    importKeys.setBounds(42, juce::jmin(getHeight() - 150, 605), 155, 32);
+    exportKeys.setBounds(205, juce::jmin(getHeight() - 150, 605), 155, 32);
+    clearKeys.setBounds(368, juce::jmin(getHeight() - 150, 605), 175, 32);
     snapshotSelector.setBounds(40, 187, 190, 31);
     snapshotSave.setBounds(244, 187, 185, 31);
     snapshotRecall.setBounds(438, 187, 210, 31);
@@ -1344,11 +1376,61 @@ void MainComponent::saveUiPreferences()
         message("No se pudo guardar la preferencia del Editor seguro.");
 }
 
+void MainComponent::keyAssignments(bool exporting)
+{
+    chooser = std::make_unique<juce::FileChooser>(
+        exporting ? "Exportar teclas de usuario" : "Importar teclas de usuario",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+            .getChildFile("G-RACK-Teclas.grkeys"), "*.grkeys");
+    const int flags = (exporting ? juce::FileBrowserComponent::saveMode
+                                 : juce::FileBrowserComponent::openMode)
+                    | juce::FileBrowserComponent::canSelectFiles;
+    juce::Component::SafePointer<MainComponent> safe(this);
+    chooser->launchAsync(flags, [safe, exporting](const juce::FileChooser& fc)
+    {
+        if (!safe || fc.getResult() == juce::File()) return;
+        auto file = fc.getResult();
+        if (exporting)
+        {
+            if (file.getFileExtension().isEmpty()) file = file.withFileExtension("grkeys");
+            auto* data = new juce::DynamicObject();
+            data->setProperty("version", 1);
+            juce::Array<juce::var> actions;
+            for (int i = 0; i < RackEngine::macroCount; ++i)
+                actions.add(safe->engine.getMacroAction(i));
+            data->setProperty("actions", actions);
+            if (!file.replaceWithText(juce::JSON::toString(juce::var(data))))
+                safe->message("No se pudo exportar la asignación de teclas.");
+            return;
+        }
+        if (!file.existsAsFile() || file.getSize() > 32768)
+        { safe->message("Archivo de teclas no válido."); return; }
+        const auto data = juce::JSON::parse(file);
+        if (!data.isObject())
+        { safe->message("Archivo de teclas no válido."); return; }
+        const auto* actions = data["actions"].getArray();
+        if ((int) data["version"] != 1 || !actions || actions->size() != RackEngine::macroCount)
+        { safe->message("Archivo de teclas no válido."); return; }
+        std::array<int, RackEngine::macroCount> staged {};
+        for (int i = 0; i < RackEngine::macroCount; ++i)
+        {
+            const auto& action = (*actions)[i];
+            if (!action.isInt() || (int) action < 0 ||
+                (int) action > (int) RackEngine::MacroAction::selectChannel1 + RackEngine::rackCount - 1)
+            { safe->message("Acción de tecla fuera de rango."); return; }
+            staged[(size_t) i] = (int) action;
+        }
+        for (int i = 0; i < RackEngine::macroCount; ++i)
+            safe->engine.setMacroAction(i, staged[(size_t) i]);
+        safe->updateActionButtons();
+    });
+}
+
 void MainComponent::refreshSnapshots()
 {
     const int selectedSlot = juce::jmax(1, snapshotSelector.getSelectedId());
     snapshotSelector.clear(juce::dontSendNotification);
-    auto folder = engine.dataFolder().getChildFile("Snapshots");
+    auto folder = engine.dataFolder().getChildFile("Snapshots").getChildFile(engine.sessionId);
     for (int i = 1; i <= 8; ++i)
     {
         auto file = folder.getChildFile("snapshot-" + juce::String(i) + ".gsrack");
@@ -1362,7 +1444,7 @@ void MainComponent::saveSnapshot(bool recall)
 {
     const int slot = snapshotSelector.getSelectedId();
     if (slot < 1 || slot > 8) return;
-    auto folder = engine.dataFolder().getChildFile("Snapshots");
+    auto folder = engine.dataFolder().getChildFile("Snapshots").getChildFile(engine.sessionId);
     folder.createDirectory();
     auto file = folder.getChildFile("snapshot-" + juce::String(slot) + ".gsrack");
     if (recall && !file.existsAsFile())
@@ -1379,6 +1461,7 @@ void MainComponent::saveSnapshot(bool recall)
         updateRackCountControls(); rackList.selectRow(0);
         sessionNotes.setText(engine.sessionNotes, juce::dontSendNotification);
         tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM", juce::dontSendNotification);
+        tempoInput.setText(juce::String(engine.playHead.bpm.load(), 1), juce::dontSendNotification);
         updateActionButtons(); refresh();
     }
     refreshSnapshots();
@@ -1642,8 +1725,11 @@ void MainComponent::session(bool saving)
             safe->sessionNotes.setText(safe->engine.sessionNotes, juce::dontSendNotification);
             safe->tempoLabel.setText(juce::String(safe->engine.playHead.bpm.load(), 1) + " BPM",
                                      juce::dontSendNotification);
+            safe->tempoInput.setText(juce::String(safe->engine.playHead.bpm.load(), 1),
+                                     juce::dontSendNotification);
             safe->updateActionButtons();
             safe->patchPanel.refresh();
+            safe->refreshSnapshots();
         }
         safe->refresh();
     });

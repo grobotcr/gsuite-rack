@@ -109,7 +109,9 @@ private:
     std::array<ActionButton, RackEngine::hotPluginCount> hotButtons;
     std::array<ActionButton, RackEngine::muteGroupCount> groupButtons;
     juce::TextButton tapTempo { "TAP" }, snapshotSave { "GUARDAR SNAPSHOT" },
-        snapshotRecall { "RECUPERAR SNAPSHOT" };
+        snapshotRecall { "RECUPERAR SNAPSHOT" }, importKeys { "IMPORTAR TECLAS" },
+        exportKeys { "EXPORTAR TECLAS" }, clearKeys { "BORRAR ASIGNACIONES" };
+    juce::TextEditor tempoInput;
     juce::ComboBox snapshotSelector;
     juce::Label tempoLabel, settingsAudioLabel, settingsControlLabel, settingsSafetyLabel,
         showKeysLabel, showHotLabel, sessionNotesLabel;
@@ -164,6 +166,7 @@ private:
     void saveSnapshot(bool recall);
     void refreshSnapshots();
     void saveUiPreferences();
+    void keyAssignments(bool exporting);
     void showRemoteSettings();
     void openEditor(int slot, bool forceGeneric = false);
     void setOverview(bool);

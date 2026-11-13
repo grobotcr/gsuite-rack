@@ -106,6 +106,7 @@ public:
     std::array<std::atomic<int>, macroCount> macroActions {};
     std::array<juce::String, hotPluginCount> hotPlugins {};
     juce::String sessionNotes;
+    juce::String sessionId { juce::Uuid().toString() };
     mutable juce::CriticalSection lock;
 
 private:
