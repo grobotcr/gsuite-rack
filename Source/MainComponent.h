@@ -43,6 +43,16 @@ private:
     private:
         MainComponent& owner;
     };
+    class ActionButton final : public juce::TextButton
+    {
+    public:
+        std::function<void()> onPopup;
+        void mouseDown(const juce::MouseEvent& event) override
+        {
+            if (event.mods.isPopupMenu()) { if (onPopup) onPopup(); }
+            else juce::TextButton::mouseDown(event);
+        }
+    };
     RackEngine engine;
     GsuiteMidiRemote midiRemote { engine };
     MixingStationRemote networkRemote;
@@ -87,6 +97,9 @@ private:
     double cpuMeterValue = 0.0;
     juce::ProgressBar cpuMeter { cpuMeterValue };
     juce::Label cpuLabel;
+    juce::Label latencySummary;
+    std::array<ActionButton, RackEngine::macroCount> macroButtons;
+    std::array<ActionButton, RackEngine::muteGroupCount> groupButtons;
    #if JUCE_WINDOWS
     juce::uint64 lastIdleTime = 0, lastTotalTime = 0;
    #elif JUCE_MAC
@@ -124,6 +137,10 @@ private:
     void updateDock();
     void showOverviewRouting(int rack, bool input, juce::Rectangle<int> target);
     void showOverviewContext(int rack, juce::Rectangle<int> target);
+    void showMacroMenu(int button);
+    void runMacro(int button);
+    void showGroupMenu(int group);
+    void updateActionButtons();
     void showRemoteSettings();
     void openEditor(int slot, bool forceGeneric = false);
     void setOverview(bool);

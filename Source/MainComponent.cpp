@@ -90,6 +90,31 @@ MainComponent::MainComponent()
     remoteSettings.onClick = [this] { showRemoteSettings(); };
     addAndMakeVisible(cpuLabel);
     addAndMakeVisible(cpuMeter);
+    addAndMakeVisible(latencySummary);
+    latencySummary.setColour(juce::Label::textColourId, accent);
+    latencySummary.setFont(rackFinish::digits(12.0f));
+    latencySummary.setTooltip("Estimación de ida y vuelta: latencias declaradas del dispositivo más la cadena de plugins más lenta entre los canales activos. No mide la latencia real de la red o la consola.");
+    for (int i = 0; i < RackEngine::macroCount; ++i)
+    {
+        auto& button = macroButtons[(size_t) i];
+        makeButton(button);
+        button.onClick = [this, i] { runMacro(i); };
+        button.onPopup = [this, i] { showMacroMenu(i); };
+        button.setTooltip("Clic para ejecutar; clic derecho para asignar otra acción.");
+    }
+    for (int i = 0; i < RackEngine::muteGroupCount; ++i)
+    {
+        auto& button = groupButtons[(size_t) i];
+        makeButton(button);
+        button.onClick = [this, i]
+        {
+            engine.setGroupMuted(i, !engine.isGroupMuted(i));
+            updateActionButtons(); overview.repaint();
+        };
+        button.onPopup = [this, i] { showGroupMenu(i); };
+        button.setTooltip("Clic para mutear el grupo; clic derecho para asignar canales.");
+    }
+    updateActionButtons();
     cpuLabel.setColour(juce::Label::textColourId, juce::Colours::white);
    #if JUCE_WINDOWS || JUCE_MAC
     cpuLabel.setText("CPU PC", juce::dontSendNotification);
@@ -362,9 +387,12 @@ void MainComponent::resized()
     overviewTab.setBounds(16, 65, 130, 28); rackTab.setBounds(152, 65, 96, 28);
     bankA.setBounds(270, 65, 145, 28); bankB.setBounds(421, 65, 145, 28);
     safeEditors.setBounds(right - 290, 65, 165, 28); diagnostics.setBounds(right - 118, 65, 118, 28);
-    cpuLabel.setBounds(596, 65, 83, 28);
-    cpuMeter.setBounds(682, 69, juce::jmax(110, right - 1000), 22);
-    overview.setBounds(12, 111, getWidth() - 24, getHeight() - 190);
+    const int safeLeft = right - 290;
+    cpuLabel.setBounds(570, 65, 75, 28);
+    cpuMeter.setBounds(648, 69, juce::jlimit(58, 160, safeLeft - 648 - 105), 22);
+    latencySummary.setBounds(cpuMeter.getRight() + 8, 65,
+                             juce::jmax(75, safeLeft - cpuMeter.getRight() - 16), 28);
+    overview.setBounds(12, 111, getWidth() - 24, getHeight() - 238);
     const float stripWidth = (float) overview.getWidth() / (float) visibleColumns();
     for (int col = 0; col < visibleColumns(); ++col)
     {
@@ -375,7 +403,7 @@ void MainComponent::resized()
             overview.getY() + overview.getHeight() - 136, width, 43);
     }
     rackTitle.setBounds(16, 110, 175, 24);
-    rackList.setBounds(12, 140, 177, getHeight() - 217);
+    rackList.setBounds(12, 140, 177, getHeight() - 265);
     const int left = 216, side = getWidth() - 288;
     const int chainWidth = side - left - 30;
     rackName.setBounds(left, 125, chainWidth - 135, 34);
@@ -410,13 +438,20 @@ void MainComponent::resized()
     const int dockSidebar = 197;
    #endif
     const int dockX = getWidth() - dockWidth - 14;
-    const int dockY = 111, dockH = getHeight() - 190;
+    const int dockY = 111, dockH = getHeight() - 238;
     dockBackground.setBounds(dockX, dockY, dockWidth, dockH);
     dockTitle.setBounds(dockX + 12, dockY + 12, dockWidth - 110, 29);
     dockClose.setBounds(dockX + dockWidth - 82, dockY + 12, 72, 28);
     for (int i = 0; i < RackEngine::slotCount; ++i)
         dockSlots[(size_t) i].setBounds(dockX + 12, dockY + 55 + i * 52, dockSidebar - 12, 46);
     dockViewport.setBounds(dockX + dockSidebar + 10, dockY + 55, dockWidth - dockSidebar - 20, dockH - 67);
+    const int actionsY = bottom - 53;
+    const int usable = getWidth() - 32;
+    const int gap = 7, buttonWidth = (usable - gap * 7) / 8;
+    for (int i = 0; i < RackEngine::macroCount; ++i)
+        macroButtons[(size_t) i].setBounds(16 + i * (buttonWidth + gap), actionsY, buttonWidth, 34);
+    for (int i = 0; i < RackEngine::muteGroupCount; ++i)
+        groupButtons[(size_t) i].setBounds(16 + (i + 4) * (buttonWidth + gap), actionsY, buttonWidth, 34);
     status.setBounds(16, bottom, getWidth() - 415, 49);
     live.setBounds(right - 370, bottom + 6, 175, 39);
     stop.setBounds(right - 185, bottom + 6, 185, 39);
@@ -541,12 +576,13 @@ void MainComponent::Overview::paint(juce::Graphics& g)
             (int) x + 4, height - 72, (int) cw - 8, 19, juce::Justification::centred);
         g.drawText(juce::String(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), 1) + " dB",
             (int) x + 3, height - 51, (int) cw - 6, 18, juce::Justification::centred);
-        const bool muted = r.mute.load();
+        const bool muted = owner.engine.isEffectivelyMuted(index);
         rackFinish::metal(g, { x + 7, (float) height - 29, cw - 14, 22 },
                           juce::Colour(muted ? 0xff9d4946 : 0xff3c5848),
                           juce::Colour(muted ? 0xff532629 : 0xff22352a));
         g.setColour(juce::Colours::white);
-        g.drawText(r.mute.load() ? "MUTE" : "ON", (int) x + 7, height - 29, (int) cw - 14, 22, juce::Justification::centred);
+        g.drawText(muted ? (r.mute.load() ? "MUTE" : "GRUPO") : "ON",
+                   (int) x + 7, height - 29, (int) cw - 14, 22, juce::Justification::centred);
     }
 }
 
@@ -633,6 +669,9 @@ void MainComponent::refresh()
     }
     rackBypass.setToggleState(r.bypass.load(), juce::dontSendNotification);
     mute.setToggleState(r.mute.load(), juce::dontSendNotification);
+    mute.setTooltip(engine.isEffectivelyMuted(selected) && !r.mute.load()
+        ? "Este canal está silenciado por un grupo. Desactiva el grupo para oírlo."
+        : "Mute individual del canal; no modifica los grupos.");
     gain.setValue(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), juce::dontSendNotification);
     for (int i = 0; i < RackEngine::slotCount; ++i)
     {
@@ -733,6 +772,18 @@ void MainComponent::timerCallback()
         cpuMeterValue = juce::jlimit(0.0, 1.0, engine.cpu.load());
        #endif
         cpuMeter.repaint();
+        if (d && engine.isArmed())
+        {
+            int maxPluginSamples = 0;
+            for (int i = 0; i < engine.getActiveRackCount(); ++i)
+                maxPluginSamples = juce::jmax(maxPluginSamples, engine.latency(i));
+            const int samples = juce::jmax(0, engine.inputLatency.load())
+                              + juce::jmax(0, engine.outputLatency.load()) + maxPluginSamples;
+            latencySummary.setText("LAT ~" + juce::String(samples * 1000.0 / juce::jmax(1.0, engine.sampleRate.load()), 1) + " ms",
+                                   juce::dontSendNotification);
+        }
+        else latencySummary.setText("LAT --", juce::dontSendNotification);
+        updateActionButtons();
         if (midiRemote.active())
         {
             if (overviewMode) updateOverviewGains();
@@ -970,6 +1021,11 @@ void MainComponent::showOverviewContext(int rackIndex, juce::Rectangle<int> targ
     menu.addSeparator();
     menu.addItem(3, "Editar entradas...");
     menu.addItem(4, "Editar salidas...");
+    juce::PopupMenu groups;
+    for (int group = 0; group < RackEngine::muteGroupCount; ++group)
+        groups.addItem(10 + group, "Grupo " + juce::String(group + 1), true,
+                       engine.isGroupMember(rackIndex, group));
+    menu.addSubMenu("Asignar a grupo de muteo", groups);
     juce::Component::SafePointer<MainComponent> safe(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(target),
         [safe, rackIndex, target](int action)
@@ -989,6 +1045,121 @@ void MainComponent::showOverviewContext(int rackIndex, juce::Rectangle<int> targ
             }
             if (action == 3 || action == 4)
                 safe->showOverviewRouting(rackIndex, action == 3, target);
+            if (action >= 10 && action < 10 + RackEngine::muteGroupCount)
+            {
+                const int group = action - 10;
+                safe->engine.setGroupMembership(rackIndex, group,
+                    !safe->engine.isGroupMember(rackIndex, group));
+                safe->overview.repaint();
+            }
+        });
+}
+
+void MainComponent::updateActionButtons()
+{
+    auto actionName = [](int action) -> juce::String
+    {
+        if (action == 0) return "Asignar...";
+        if (action == 1) return "Mute canal";
+        if (action == 2) return "Bypass canal";
+        if (action == 3) return "Audio ON/OFF";
+        if (action == 4) return "Silenciar todo";
+        if (action == 5) return "Borrar CLIP";
+        if (action >= 6 && action <= 9) return "Mute grupo " + juce::String(action - 5);
+        if (action >= 10 && action <= 17) return "Bypass VST " + juce::String(action - 9);
+        return "Canal " + juce::String(action - (int) RackEngine::MacroAction::selectChannel1 + 1);
+    };
+    for (int i = 0; i < RackEngine::macroCount; ++i)
+        macroButtons[(size_t) i].setButtonText("F" + juce::String(i + 1) + "  " + actionName(engine.getMacroAction(i)));
+    for (int group = 0; group < RackEngine::muteGroupCount; ++group)
+    {
+        auto& button = groupButtons[(size_t) group];
+        button.setButtonText("GRUPO " + juce::String(group + 1)
+            + (engine.isGroupMuted(group) ? "  MUTE" : "  ON"));
+        button.setColour(juce::TextButton::buttonColourId,
+            engine.isGroupMuted(group) ? juce::Colour(0xff843a47) : juce::Colour(0xff365045));
+    }
+}
+
+void MainComponent::showMacroMenu(int button)
+{
+    juce::PopupMenu menu;
+    const juce::StringArray names { "Sin asignar", "Mute del canal seleccionado", "Bypass del canal seleccionado",
+        "Activar / desactivar audio", "Silenciar todo", "Borrar CLIP" };
+    for (int i = 0; i < names.size(); ++i)
+        menu.addItem(i + 1, names[i], true, engine.getMacroAction(button) == i);
+    juce::PopupMenu groups, slots, channels;
+    for (int i = 0; i < RackEngine::muteGroupCount; ++i)
+        groups.addItem(i + 7, "Mute grupo " + juce::String(i + 1), true,
+                       engine.getMacroAction(button) == i + 6);
+    for (int i = 0; i < RackEngine::slotCount; ++i)
+        slots.addItem(i + 11, "Bypass plugin " + juce::String(i + 1) + " del canal seleccionado", true,
+                      engine.getMacroAction(button) == i + 10);
+    for (int i = 0; i < RackEngine::rackCount; ++i)
+        channels.addItem(i + 19, "Seleccionar canal " + juce::String(i + 1), true,
+                         engine.getMacroAction(button) == i + 18);
+    menu.addSubMenu("Grupos", groups);
+    menu.addSubMenu("Plugins", slots);
+    menu.addSubMenu("Canales", channels);
+    juce::Component::SafePointer<MainComponent> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(macroButtons[(size_t) button]),
+        [safe, button](int choice)
+        {
+            if (safe && choice > 0 && safe->engine.setMacroAction(button, choice - 1))
+                safe->updateActionButtons();
+        });
+}
+
+void MainComponent::runMacro(int button)
+{
+    const int action = engine.getMacroAction(button);
+    if (action == 0) { showMacroMenu(button); return; }
+    if (action == 1) engine.racks[(size_t) selected]->mute = !engine.racks[(size_t) selected]->mute.load();
+    else if (action == 2) engine.racks[(size_t) selected]->bypass = !engine.racks[(size_t) selected]->bypass.load();
+    else if (action == 3) { if (engine.isArmed()) engine.disarm(); else message(engine.arm()); }
+    else if (action == 4) engine.disarm();
+    else if (action == 5) engine.outputClipped = false;
+    else if (action >= 6 && action <= 9)
+        engine.setGroupMuted(action - 6, !engine.isGroupMuted(action - 6));
+    else if (action >= 10 && action <= 17)
+    {
+        auto& slot = engine.racks[(size_t) selected]->slots[(size_t) (action - 10)];
+        if (slot.plugin) slot.bypass = !slot.bypass.load();
+    }
+    else if (action >= 18 && action < 18 + RackEngine::rackCount)
+    {
+        const int channel = action - 18;
+        if (channel >= engine.getActiveRackCount()) return;
+        selected = channel; bank = channel / 16;
+        rackList.selectRow(channel);
+        updateOverviewGains();
+    }
+    refresh(); updateActionButtons(); overview.repaint();
+}
+
+void MainComponent::showGroupMenu(int group)
+{
+    juce::PopupMenu menu;
+    menu.addItem(1, "Mutear / desmutear grupo", true, engine.isGroupMuted(group));
+    menu.addSeparator();
+    menu.addSectionHeader("Canales del grupo (clic para cambiar)");
+    for (int channel = 0; channel < engine.getActiveRackCount(); ++channel)
+        menu.addItem(100 + channel,
+            juce::String(channel + 1).paddedLeft('0', 2) + "  " + engine.racks[(size_t) channel]->name,
+            true, engine.isGroupMember(channel, group));
+    juce::Component::SafePointer<MainComponent> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(groupButtons[(size_t) group]),
+        [safe, group](int choice)
+        {
+            if (!safe || choice == 0) return;
+            if (choice == 1) safe->engine.setGroupMuted(group, !safe->engine.isGroupMuted(group));
+            if (choice >= 100 && choice - 100 < safe->engine.getActiveRackCount())
+            {
+                const int channel = choice - 100;
+                safe->engine.setGroupMembership(channel, group,
+                    !safe->engine.isGroupMember(channel, group));
+            }
+            safe->updateActionButtons(); safe->overview.repaint();
         });
 }
 
@@ -1192,6 +1363,7 @@ void MainComponent::session(bool saving)
             safe->selected = juce::jmin(safe->selected, safe->engine.getActiveRackCount() - 1);
             safe->updateRackCountControls();
             safe->rackList.selectRow(safe->selected);
+            safe->updateActionButtons();
         }
         safe->refresh();
     });
@@ -1203,6 +1375,15 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (open.getButtonText() != juce::String::fromUTF8("Abrir sesión")
         || diagnostics.getButtonText() != juce::String::fromUTF8("Diagnóstico")
         || mode.getItemText(1) != juce::String::fromUTF8("Estéreo")) return 33;
+    engine.setGroupMembership(0, 0, true);
+    engine.setGroupMuted(0, true);
+    if (!engine.isEffectivelyMuted(0) || engine.isEffectivelyMuted(1)) return 44;
+    engine.racks[0]->mute = true;
+    engine.setGroupMuted(0, false);
+    if (!engine.isEffectivelyMuted(0)) return 45; // manual mute survives group release
+    engine.racks[0]->mute = false;
+    engine.setGroupMuted(0, true);
+    if (!engine.setMacroAction(0, 6) || engine.setMacroAction(0, 999)) return 46;
     // This runs on the message thread and exercises a real VST3 wrapper, not a mock.
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> descriptions;
@@ -1244,6 +1425,11 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (engine.saveSession(sessionFile).isNotEmpty()) return 28;
     if (engine.loadSession(sessionFile).isNotEmpty()) return 29;
     sessionFile.deleteFile();
+    if (!engine.isGroupMember(0, 0) || !engine.isGroupMuted(0)
+        || !engine.isEffectivelyMuted(0) || engine.isEffectivelyMuted(1)
+        || engine.getMacroAction(0) != 6) return 47;
+    runMacro(0);
+    if (engine.isGroupMuted(0) || engine.isEffectivelyMuted(0)) return 48;
     selected = 0; refresh(); setOverview(true);
     bank = 1; updateOverviewGains();
     overviewGains[0].setValue(-6.0, juce::sendNotificationSync);

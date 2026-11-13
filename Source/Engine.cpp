@@ -224,7 +224,7 @@ void RackEngine::audioDeviceIOCallbackWithContext(const float* const* in, int nu
                     reportedLatency += s.plugin->getLatencySamples();
                 }
         r.latencySamples = reportedLatency;
-        r.smoothedGain.setTargetValue(r.mute.load() ? 0.0f : r.gain.load());
+        r.smoothedGain.setTargetValue(isEffectivelyMuted(index) ? 0.0f : r.gain.load());
         for (int i = 0; i < n; ++i)
         {
             const float gain = r.smoothedGain.getNextValue();
@@ -359,12 +359,64 @@ int RackEngine::latency(int r) const
     return racks[(size_t) r]->latencySamples.load();
 }
 
+bool RackEngine::isEffectivelyMuted(int rack) const
+{
+    const auto& r = *racks[(size_t) rack];
+    if (r.mute.load()) return true;
+    const unsigned mask = r.muteGroups.load();
+    for (int group = 0; group < muteGroupCount; ++group)
+        if ((mask & (1u << group)) && mutedGroups[(size_t) group].load()) return true;
+    return false;
+}
+
+void RackEngine::setGroupMuted(int group, bool muted)
+{
+    if (juce::isPositiveAndBelow(group, muteGroupCount)) mutedGroups[(size_t) group] = muted;
+}
+
+bool RackEngine::isGroupMuted(int group) const
+{
+    return juce::isPositiveAndBelow(group, muteGroupCount) && mutedGroups[(size_t) group].load();
+}
+
+void RackEngine::setGroupMembership(int rack, int group, bool member)
+{
+    if (!juce::isPositiveAndBelow(rack, rackCount) || !juce::isPositiveAndBelow(group, muteGroupCount)) return;
+    auto& mask = racks[(size_t) rack]->muteGroups;
+    const unsigned bit = 1u << group;
+    if (member) mask.fetch_or(bit);
+    else mask.fetch_and(~bit);
+}
+
+bool RackEngine::isGroupMember(int rack, int group) const
+{
+    return juce::isPositiveAndBelow(rack, rackCount) && juce::isPositiveAndBelow(group, muteGroupCount)
+        && (racks[(size_t) rack]->muteGroups.load() & (1u << group)) != 0;
+}
+
+bool RackEngine::setMacroAction(int button, int action)
+{
+    if (!juce::isPositiveAndBelow(button, macroCount)
+        || action < 0 || action > (int) MacroAction::selectChannel1 + rackCount - 1) return false;
+    macroActions[(size_t) button] = action;
+    return true;
+}
+
+int RackEngine::getMacroAction(int button) const
+{
+    return juce::isPositiveAndBelow(button, macroCount) ? macroActions[(size_t) button].load() : 0;
+}
+
 juce::String RackEngine::saveSession(const juce::File& file)
 {
     disarm();
     const juce::ScopedLock guard(lock);
     juce::XmlElement root("GSUITE_SESSION"); root.setAttribute("version", 1);
     root.setAttribute("activeRacks", activeRackCount.load());
+    for (int group = 0; group < muteGroupCount; ++group)
+        root.setAttribute("groupMuted" + juce::String(group), mutedGroups[(size_t) group].load());
+    for (int button = 0; button < macroCount; ++button)
+        root.setAttribute("macro" + juce::String(button), macroActions[(size_t) button].load());
     // Device configuration and armed state are intentionally not part of a session.
     for (auto& p : racks)
     {
@@ -373,6 +425,7 @@ juce::String RackEngine::saveSession(const juce::File& file)
         r->setAttribute("gain", (double) p->gain.load());
         r->setAttribute("inputGain", (double) p->inputGain.load());
         r->setAttribute("mute", p->mute.load()); r->setAttribute("bypass", p->bypass.load());
+        r->setAttribute("muteGroups", (int) p->muteGroups.load());
         for (int c = 0; c < 2; ++c)
         {
             r->setAttribute("input" + juce::String(c), p->input[(size_t) c]);
@@ -408,6 +461,17 @@ juce::String RackEngine::loadSession(const juce::File& file)
     const int savedCount = root->getIntAttribute("activeRacks", rackCount);
     if (savedCount != 8 && savedCount != 16 && savedCount != 24 && savedCount != 32)
         return juce::String::fromUTF8("Cantidad de canales de la sesión no válida.");
+    std::array<bool, muteGroupCount> stagedGroups {};
+    std::array<int, macroCount> stagedMacros {};
+    for (int group = 0; group < muteGroupCount; ++group)
+        stagedGroups[(size_t) group] = root->getBoolAttribute("groupMuted" + juce::String(group));
+    for (int button = 0; button < macroCount; ++button)
+    {
+        const int action = root->getIntAttribute("macro" + juce::String(button));
+        if (action < 0 || action > (int) MacroAction::selectChannel1 + rackCount - 1)
+            return "Acción de botón fuera de rango.";
+        stagedMacros[(size_t) button] = action;
+    }
     std::array<std::unique_ptr<Rack>, rackCount> staged;
     int index = 0;
     // Stage all plugins first. Any failure leaves the previous session intact and muted.
@@ -423,6 +487,9 @@ juce::String RackEngine::loadSession(const juce::File& file)
         if (!std::isfinite(inputGain) || inputGain < 0 || inputGain > 4)
             return "Ganancia de entrada fuera de rango.";
         r->gain = (float) gain; r->inputGain = (float) inputGain; r->mute = x->getBoolAttribute("mute"); r->bypass = x->getBoolAttribute("bypass");
+        const int groups = x->getIntAttribute("muteGroups");
+        if (groups < 0 || groups >= (1 << muteGroupCount)) return "Grupo de muteo fuera de rango.";
+        r->muteGroups = (unsigned) groups;
         for (int c = 0; c < 2; ++c)
         {
             r->input[(size_t) c] = x->getIntAttribute("input" + juce::String(c), -1);
@@ -465,5 +532,9 @@ juce::String RackEngine::loadSession(const juce::File& file)
     }
     racks.swap(staged);
     activeRackCount = savedCount;
+    for (int group = 0; group < muteGroupCount; ++group)
+        mutedGroups[(size_t) group] = stagedGroups[(size_t) group];
+    for (int button = 0; button < macroCount; ++button)
+        macroActions[(size_t) button] = stagedMacros[(size_t) button];
     return {};
 }

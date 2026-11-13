@@ -9,6 +9,16 @@ class RackEngine final : public juce::AudioIODeviceCallback, private juce::Chang
 {
 public:
     static constexpr int rackCount = 32, slotCount = 8;
+    static constexpr int muteGroupCount = 4, macroCount = 4;
+    // IDs are saved in sessions; keep the numeric values stable.
+    enum class MacroAction : int
+    {
+        none, muteSelected, bypassSelected, toggleAudio, silenceAll, clearClip,
+        muteGroup1, muteGroup2, muteGroup3, muteGroup4,
+        bypassPlugin1, bypassPlugin2, bypassPlugin3, bypassPlugin4,
+        bypassPlugin5, bypassPlugin6, bypassPlugin7, bypassPlugin8,
+        selectChannel1 // through selectChannel32
+    };
     struct Slot
     {
         std::unique_ptr<juce::AudioPluginInstance> plugin;
@@ -23,6 +33,7 @@ public:
         std::atomic<float> gain { 1.0f }, inputGain { 1.0f }, inputPeak { 0 }, outputPeak { 0 };
         std::atomic<int> latencySamples { 0 };
         std::atomic<bool> bypass { false }, mute { false };
+        std::atomic<unsigned> muteGroups { 0 };
         juce::SmoothedValue<float> smoothedGain, smoothedInputGain;
         std::array<Slot, slotCount> slots;
         juce::AudioBuffer<float> buffer;
@@ -71,6 +82,13 @@ public:
     juce::String saveSession(const juce::File&);
     juce::String loadSession(const juce::File&);
     int latency(int rack) const;
+    bool isEffectivelyMuted(int rack) const;
+    void setGroupMuted(int group, bool muted);
+    bool isGroupMuted(int group) const;
+    void setGroupMembership(int rack, int group, bool member);
+    bool isGroupMember(int rack, int group) const;
+    bool setMacroAction(int button, int action);
+    int getMacroAction(int button) const;
     juce::File dataFolder() const;
 
     HostPlayHead playHead;
@@ -83,6 +101,8 @@ public:
     std::atomic<unsigned> droppedBlocks { 0 };
     std::atomic<float> outputPeak { 0.0f };
     std::atomic<bool> outputClipped { false };
+    std::array<std::atomic<bool>, muteGroupCount> mutedGroups {};
+    std::array<std::atomic<int>, macroCount> macroActions {};
     mutable juce::CriticalSection lock;
 
 private:
