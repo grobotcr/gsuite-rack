@@ -32,6 +32,10 @@ public:
 
 const juce::Colour background(0xff181a1b), panel(0xff2c3030), accent = rackFinish::amber,
     secondary(0xffd2cfbf), danger(0xffee6868), activePlate(0xff64502f);
+float overviewSlotHeight(int height)
+{
+    return juce::jlimit(22.0f, 42.0f, (height - 380.0f) / (float) RackEngine::slotCount);
+}
 juce::String db(float level)
 {
     return level <= 0.00001f ? "-inf" : juce::String(juce::Decibels::gainToDecibels(level), 1);
@@ -169,9 +173,9 @@ MainComponent::MainComponent()
     title.setFont(rackFinish::lettering(25.0f, true));
     title.setColour(juce::Label::textColourId, accent);
     #if JUCE_WINDOWS
-    subtitle.setText("VST3 LIVE HOST  /  WINDOWS x64  /  ALPHA 0.4", juce::dontSendNotification);
+    subtitle.setText("VST3 LIVE HOST  /  WIN 0.4", juce::dontSendNotification);
    #else
-    subtitle.setText("VST3 LIVE HOST  /  MAC EDITION  /  ALPHA 0.4", juce::dontSendNotification);
+    subtitle.setText("VST3 LIVE HOST  /  MAC 0.4", juce::dontSendNotification);
    #endif
     subtitle.setFont(rackFinish::digits(10.5f));
     addAndMakeVisible(rackCountSelector);
@@ -472,7 +476,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
     g.fillAll(juce::Colour(0xff101317));
     const float cw = (float) getWidth() / (float) owner.visibleColumns();
     const int height = getHeight();
-    const float slotHeight = juce::jlimit(26.0f, 42.0f, (height - 280.0f) / 8.0f);
+    const float slotHeight = overviewSlotHeight(height);
     for (int col = 0; col < owner.visibleColumns(); ++col)
     {
         const int index = owner.bank * 16 + col;
@@ -510,7 +514,7 @@ void MainComponent::Overview::paint(juce::Graphics& g)
                 (int) cw - 14, (int) slotHeight - 10, juce::Justification::centred, 2);
         }
         const int meterY = 150 + juce::roundToInt(8 * slotHeight);
-        const int meterH = juce::jmax(42, height - meterY - 161);
+        const int meterH = juce::jmax(42, height - meterY - 171);
         auto drawMeter = [&](int dx, float peak, const juce::String& label)
         {
             const float dB = juce::Decibels::gainToDecibels(peak, -60.0f);
@@ -574,7 +578,7 @@ void MainComponent::Overview::mouseDown(const juce::MouseEvent& e)
         owner.showOverviewRouting(rack, false, target);
         return;
     }
-    const float slotHeight = juce::jlimit(26.0f, 42.0f, (getHeight() - 280.0f) / 8.0f);
+    const float slotHeight = overviewSlotHeight(getHeight());
     if (e.y >= 144 && e.y < 144 + juce::roundToInt(RackEngine::slotCount * slotHeight))
     {
         const int slot = juce::jlimit(0, RackEngine::slotCount - 1, (int) ((e.y - 144) / slotHeight));
@@ -840,7 +844,7 @@ void MainComponent::choosePlugin(int slot)
     if (overviewMode)
     {
         const int col = rack % 16;
-        const float slotHeight = juce::jlimit(26.0f, 42.0f, (overview.getHeight() - 280.0f) / 8.0f);
+        const float slotHeight = overviewSlotHeight(overview.getHeight());
         anchor = overview.localAreaToGlobal(juce::Rectangle<int>(
             juce::roundToInt(col * overview.getWidth() / (float) visibleColumns()),
             144 + juce::roundToInt(slot * slotHeight), juce::jmax(20, overview.getWidth() / visibleColumns()), 35));
