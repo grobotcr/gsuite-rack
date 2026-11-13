@@ -1,9 +1,6 @@
 name: G-RACK - macOS Universal
 on:
   workflow_dispatch:
-  push:
-    branches: [work/mac-overview-parity]
-    paths: [.github/workflows/build-mac.yml]
 permissions:
   contents: read
 jobs:
@@ -36,4 +33,3 @@ jobs:
           path: dist/G-RACK-Mac-Universal-Prueba.zip
           if-no-files-found: error
           retention-days: 30
-# Rebuild with a fixed-size native VST3 fixture.
