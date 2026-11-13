@@ -468,13 +468,13 @@ juce::String RackEngine::loadSession(const juce::File& file)
         return juce::String::fromUTF8("Cantidad de canales de la sesión no válida.");
     const double savedBpm = root->getDoubleAttribute("bpm", 120.0);
     if (!std::isfinite(savedBpm) || savedBpm < 20.0 || savedBpm > 300.0)
-        return "Tempo de sesión fuera de rango.";
+        return juce::String::fromUTF8("Tempo de sesión fuera de rango.");
     const auto savedNotes = root->getStringAttribute("notes");
-    if (savedNotes.length() > 16384) return "Notas de sesión demasiado largas.";
+    if (savedNotes.length() > 16384) return juce::String::fromUTF8("Notas de sesión demasiado largas.");
     auto savedSessionId = root->getStringAttribute("sessionId");
     if (savedSessionId.isEmpty()) savedSessionId = juce::Uuid().toString();
     if (savedSessionId.length() > 64 || !savedSessionId.containsOnly("0123456789abcdefABCDEF-"))
-        return "Identificador de sesión no válido.";
+        return juce::String::fromUTF8("Identificador de sesión no válido.");
     std::array<juce::String, hotPluginCount> stagedHot {};
     for (int i = 0; i < hotPluginCount; ++i)
     {
@@ -489,7 +489,7 @@ juce::String RackEngine::loadSession(const juce::File& file)
     {
         const int action = root->getIntAttribute("macro" + juce::String(button));
         if (action < 0 || action > (int) MacroAction::selectChannel1 + rackCount - 1)
-            return "Acción de botón fuera de rango.";
+            return juce::String::fromUTF8("Acción de botón fuera de rango.");
         stagedMacros[(size_t) button] = action;
     }
     std::array<std::unique_ptr<Rack>, rackCount> staged;

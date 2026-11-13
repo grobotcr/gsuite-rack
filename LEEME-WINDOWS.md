@@ -1,14 +1,15 @@
 # G-RACK — Windows Alpha 0.4
 
-Descomprime y abre G-RACK.exe. Aplicacion portable x64, sin firma digital.
-Esta version incorpora una vista OVERVIEW de 16 canales por banco y una vista
-RACK para ocho efectos, ruteo, ganancia, mute y bypass.
+Descomprime y abre G-RACK.exe. Aplicación portable x64, sin firma digital.
+La interfaz tiene Overview, Rack, Patch, Show, Sesiones y Ajustes. Overview
+muestra hasta 16 canales por banco; puedes elegir 8, 16, 24 o 32 canales.
+Patch reúne las entradas y salidas; Show muestra 16 teclas asignables y 12
+plugins favoritos. Sesiones incluye notas y ocho espacios para snapshots.
 
 ## Abrir plugins
-Editor seguro esta activado al arrancar y abre los parametros genericos.
-PARAM siempre abre esos parametros. Para ver la interfaz del fabricante,
-desactiva Editor seguro y pulsa Abrir. Las ventanas originales siguen
-procesandose dentro del host; un fallo nativo puede cerrar la app.
+Editor seguro está en Ajustes y arranca apagado. PARAM siempre abre controles
+genéricos. Para evitar el editor del fabricante, activa Editor seguro en Ajustes.
+Los plugins siguen procesándose dentro del host; un fallo nativo puede cerrar la app.
 Se ha revisado el ciclo de vida y el escalado de ventanas. La compatibilidad
 con cada plugin comercial necesita pruebas, incluidos los CLA de Waves.
 
@@ -22,7 +23,11 @@ distintos plugins. Activa las licencias con Waves Central.
 Si un escaneo anterior fallo, reintenta los archivos excluidos desde Opciones
 en Escanear VST3. Cada shell tiene hasta cinco minutos para terminar.
 Selecciona la variante Mono/Stereo compatible con el rack.
-En Waves / CLA elige Buscar todos los WaveShell instalados. Esta busqueda fuerza\nla lectura incluso si una busqueda anterior habia excluido un shell.\nEl resultado muestra cuantos efectos devolvio cada WaveShell y cuantos\nnombres CLA se detectaron. Tambien puedes seleccionar un WaveShell VST3\nen otra ubicacion. Se guarda waves-ultimo-escaneo.txt en Diagnostico.
+En Waves / CLA elige Buscar todos los WaveShell instalados. Esta búsqueda fuerza
+la lectura incluso si una búsqueda anterior había excluido un shell. El resultado
+muestra cuántos efectos devolvió cada WaveShell y cuántos nombres CLA se detectaron.
+También puedes seleccionar un WaveShell VST3 en otra ubicación. Se guarda
+waves-ultimo-escaneo.txt en la carpeta que abre Diagnóstico, dentro de Ajustes.
 
 ## Audio
 Para probar con el PC, selecciona Windows Audio/WASAPI en Dispositivo.
@@ -33,7 +38,7 @@ Revisa entradas, salidas y envios/retornos antes de activar audio.
 La app arranca silenciada. Los cambios de ruteo/plugins vuelven a silenciarla.
 
 ## Diagnostico
-El boton Diagnostico abre la carpeta de datos. diagnostico.log registra
+El botón Diagnóstico en Ajustes abre la carpeta de datos. diagnostico.log registra
 escaneo, numero de efectos encontrados, carga y apertura de editores.
 En Windows tambien se intenta guardar ultimo-fallo.dmp ante un fallo nativo.
 Si sigue cerrandose, envia el registro y el nombre exacto del plugin.

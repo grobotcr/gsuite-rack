@@ -118,14 +118,14 @@ MainComponent::MainComponent()
     };
     sessionNotes.setMultiLine(true);
     sessionNotes.setReturnKeyStartsNewLine(true);
-    sessionNotes.setTextToShowWhenEmpty("Notas de esta sesión", juce::Colours::grey);
+    sessionNotes.setTextToShowWhenEmpty(juce::String::fromUTF8("Notas de esta sesión"), juce::Colours::grey);
     sessionNotes.onTextChange = [this] { engine.sessionNotes = sessionNotes.getText().substring(0, 16384); };
     settingsAudioLabel.setText("AUDIO Y PLUGINS", juce::dontSendNotification);
     settingsControlLabel.setText("CONTROL Y RED", juce::dontSendNotification);
-    settingsSafetyLabel.setText("SEGURIDAD Y DIAGNÓSTICO", juce::dontSendNotification);
+    settingsSafetyLabel.setText(juce::String::fromUTF8("SEGURIDAD Y DIAGNÓSTICO"), juce::dontSendNotification);
     showKeysLabel.setText("USER KEYS  /  16 ACCIONES ASIGNABLES", juce::dontSendNotification);
-    showHotLabel.setText("HOT PLUGINS  /  ACCESO RÁPIDO", juce::dontSendNotification);
-    sessionNotesLabel.setText("NOTAS DE LA SESIÓN", juce::dontSendNotification);
+    showHotLabel.setText(juce::String::fromUTF8("HOT PLUGINS  /  ACCESO RÁPIDO"), juce::dontSendNotification);
+    sessionNotesLabel.setText(juce::String::fromUTF8("NOTAS DE LA SESIÓN"), juce::dontSendNotification);
     for (int slot = 0; slot < 8; ++slot)
         snapshotSelector.addItem("Snapshot " + juce::String(slot + 1), slot + 1);
     snapshotSelector.setSelectedId(1, juce::dontSendNotification);
@@ -137,7 +137,7 @@ MainComponent::MainComponent()
         makeButton(button);
         button.onClick = [this, i] { runMacro(i); };
         button.onPopup = [this, i] { showMacroMenu(i); };
-        button.setTooltip("Clic para ejecutar; clic derecho para asignar otra acción.");
+        button.setTooltip(juce::String::fromUTF8("Clic para ejecutar; clic derecho para asignar otra acción."));
     }
     for (int i = 0; i < RackEngine::hotPluginCount; ++i)
     {
@@ -172,14 +172,14 @@ MainComponent::MainComponent()
     latencySummary.setColour(juce::Label::textColourId, accent);
     latencySummary.setFont(rackFinish::digits(12.0f));
     latencySummary.setText("LAT --", juce::dontSendNotification);
-    latencySummary.setTooltip("Estimación de ida y vuelta: latencias declaradas del dispositivo más la cadena de plugins más lenta entre los canales activos. No mide la latencia real de la red o la consola.");
+    latencySummary.setTooltip(juce::String::fromUTF8("Estimación de ida y vuelta: latencias declaradas del dispositivo más la cadena de plugins más lenta entre los canales activos. No mide la latencia real de la red o la consola."));
     for (int i = 0; i < 4; ++i)
     {
         auto& button = macroButtons[(size_t) i];
         makeButton(button);
         button.onClick = [this, i] { runMacro(i); };
         button.onPopup = [this, i] { showMacroMenu(i); };
-        button.setTooltip("Clic para ejecutar; clic derecho para asignar otra acción.");
+        button.setTooltip(juce::String::fromUTF8("Clic para ejecutar; clic derecho para asignar otra acción."));
     }
     for (int i = 0; i < RackEngine::muteGroupCount; ++i)
     {
@@ -195,8 +195,10 @@ MainComponent::MainComponent()
     }
     updateActionButtons();
     cpuLabel.setColour(juce::Label::textColourId, juce::Colours::white);
-   #if JUCE_WINDOWS || JUCE_MAC
+   #if JUCE_WINDOWS
     cpuLabel.setText("CPU PC", juce::dontSendNotification);
+   #elif JUCE_MAC
+    cpuLabel.setText("CPU MAC", juce::dontSendNotification);
    #else
     cpuLabel.setText("CPU AUDIO", juce::dontSendNotification);
    #endif
@@ -467,13 +469,13 @@ void MainComponent::paint(juce::Graphics& g)
         }
         else if (page == Page::sessions)
         {
-            rackFinish::metal(g, { 28, 140, w - 56, 95 },
+            rackFinish::metal(g, { 28, 140, w - 56, 118 },
                               juce::Colour(0xff383b3b), juce::Colour(0xff222525));
             g.setColour(accent); g.setFont(rackFinish::lettering(16.0f, true));
             g.drawText("SESIONES Y SNAPSHOTS", 40, 145, 480, 28, juce::Justification::centredLeft);
             g.setColour(secondary); g.setFont(12.0f);
-            g.drawText("Guardar o recuperar un snapshot silencia el audio. Reactívalo al comprobar las rutas.",
-                       40, 225, (int) w - 80, 20, juce::Justification::centredLeft);
+            g.drawText(juce::String::fromUTF8("Guardar o recuperar un snapshot silencia el audio. Reactívalo al comprobar las rutas."),
+                       40, 228, (int) w - 80, 20, juce::Justification::centredLeft);
         }
     }
 }
@@ -631,8 +633,8 @@ void MainComponent::resized()
     snapshotSelector.setBounds(40, 187, 190, 31);
     snapshotSave.setBounds(244, 187, 185, 31);
     snapshotRecall.setBounds(438, 187, 210, 31);
-    sessionNotesLabel.setBounds(40, 245, 420, 28);
-    sessionNotes.setBounds(40, 277, getWidth() - 80, juce::jmax(180, getHeight() - 490));
+    sessionNotesLabel.setBounds(40, 270, 420, 28);
+    sessionNotes.setBounds(40, 305, getWidth() - 80, juce::jmax(180, getHeight() - 518));
     save.setBounds(getWidth() - 230, 135, 95, 30);
     open.setBounds(getWidth() - 127, 135, 95, 30);
     settingsAudioLabel.setBounds(40, 154, 320, 28);
@@ -869,7 +871,7 @@ void MainComponent::refresh()
     rackBypass.setToggleState(r.bypass.load(), juce::dontSendNotification);
     mute.setToggleState(r.mute.load(), juce::dontSendNotification);
     mute.setTooltip(engine.isEffectivelyMuted(selected) && !r.mute.load()
-        ? "Este canal está silenciado por un grupo. Desactiva el grupo para oírlo."
+        ? juce::String::fromUTF8("Este canal está silenciado por un grupo. Desactiva el grupo para oírlo.")
         : "Mute individual del canal; no modifica los grupos.");
     gain.setValue(juce::Decibels::gainToDecibels(r.gain.load(), -60.0f), juce::dontSendNotification);
     for (int i = 0; i < RackEngine::slotCount; ++i)
@@ -1363,7 +1365,7 @@ void MainComponent::runHot(int index)
             message("El canal no tiene espacios libres para otro plugin.");
             return;
         }
-    message("El plugin favorito ya no aparece en la lista. Escanéalo de nuevo o reasigna este botón.");
+    message(juce::String::fromUTF8("El plugin favorito ya no aparece en la lista. Escanéalo de nuevo o reasigna este botón."));
 }
 
 void MainComponent::saveUiPreferences()
@@ -1399,24 +1401,24 @@ void MainComponent::keyAssignments(bool exporting)
                 actions.add(safe->engine.getMacroAction(i));
             data->setProperty("actions", actions);
             if (!file.replaceWithText(juce::JSON::toString(juce::var(data))))
-                safe->message("No se pudo exportar la asignación de teclas.");
+                safe->message(juce::String::fromUTF8("No se pudo exportar la asignación de teclas."));
             return;
         }
         if (!file.existsAsFile() || file.getSize() > 32768)
-        { safe->message("Archivo de teclas no válido."); return; }
+        { safe->message(juce::String::fromUTF8("Archivo de teclas no válido.")); return; }
         const auto data = juce::JSON::parse(file);
         if (!data.isObject())
-        { safe->message("Archivo de teclas no válido."); return; }
+        { safe->message(juce::String::fromUTF8("Archivo de teclas no válido.")); return; }
         const auto* actions = data["actions"].getArray();
         if ((int) data["version"] != 1 || !actions || actions->size() != RackEngine::macroCount)
-        { safe->message("Archivo de teclas no válido."); return; }
+        { safe->message(juce::String::fromUTF8("Archivo de teclas no válido.")); return; }
         std::array<int, RackEngine::macroCount> staged {};
         for (int i = 0; i < RackEngine::macroCount; ++i)
         {
             const auto& action = (*actions)[i];
             if (!action.isInt() || (int) action < 0 ||
                 (int) action > (int) RackEngine::MacroAction::selectChannel1 + RackEngine::rackCount - 1)
-            { safe->message("Acción de tecla fuera de rango."); return; }
+            { safe->message(juce::String::fromUTF8("Acción de tecla fuera de rango.")); return; }
             staged[(size_t) i] = (int) action;
         }
         for (int i = 0; i < RackEngine::macroCount; ++i)
@@ -1434,7 +1436,7 @@ void MainComponent::refreshSnapshots()
     {
         auto file = folder.getChildFile("snapshot-" + juce::String(i) + ".gsrack");
         snapshotSelector.addItem("Snapshot " + juce::String(i) +
-            (file.existsAsFile() ? "  /  guardado" : "  /  vacío"), i);
+            (file.existsAsFile() ? juce::String("  /  guardado") : juce::String::fromUTF8("  /  vacío")), i);
     }
     snapshotSelector.setSelectedId(selectedSlot, juce::dontSendNotification);
 }
@@ -1448,7 +1450,7 @@ void MainComponent::saveSnapshot(bool recall)
     auto file = folder.getChildFile("snapshot-" + juce::String(slot) + ".gsrack");
     if (recall && !file.existsAsFile())
     {
-        message("Este snapshot todavía está vacío.");
+        message(juce::String::fromUTF8("Este snapshot todavía está vacío."));
         return;
     }
     closeEditors();
@@ -1465,7 +1467,7 @@ void MainComponent::saveSnapshot(bool recall)
     }
     refreshSnapshots();
     notice = (recall ? "Snapshot recuperado" : "Snapshot guardado") +
-        juce::String(" en el espacio ") + juce::String(slot) + ". Audio silenciado; reactívalo cuando estés listo.";
+        juce::String(" en el espacio ") + juce::String(slot) + juce::String::fromUTF8(". Audio silenciado; reactívalo cuando estés listo.");
 }
 
 void MainComponent::runMacro(int button)
@@ -1739,7 +1741,9 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     // Check that localized UI strings survive the compiler and JUCE's text conversion.
     if (open.getButtonText() != juce::String::fromUTF8("Abrir sesión")
         || diagnostics.getButtonText() != juce::String::fromUTF8("Diagnóstico")
-        || mode.getItemText(1) != juce::String::fromUTF8("Estéreo")) return 33;
+        || mode.getItemText(1) != juce::String::fromUTF8("Estéreo")
+        || showHotLabel.getText() != juce::String::fromUTF8("HOT PLUGINS  /  ACCESO RÁPIDO")
+        || settingsSafetyLabel.getText() != juce::String::fromUTF8("SEGURIDAD Y DIAGNÓSTICO")) return 33;
     setPage(Page::show);
     if (!showMacroButtons[15].isVisible() || !hotButtons[11].isVisible()) return 50;
     setPage(Page::patch);
@@ -1759,6 +1763,7 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     engine.setMacroAction(15, 18);
     engine.playHead.bpm = 95.0;
     tempoInput.setText("95.0", juce::dontSendNotification);
+    tempoLabel.setText("95.0 BPM", juce::dontSendNotification);
     const auto expectedNotes = juce::String::fromUTF8("Prueba de sesión");
     engine.sessionNotes = expectedNotes;
     sessionNotes.setText(expectedNotes, juce::dontSendNotification);
