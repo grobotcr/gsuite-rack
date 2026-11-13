@@ -1,10 +1,28 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace gsuite
 {
 // Channel numbers are zero based physical device indices; -1 means disconnected.
+using PortMap = std::array<int, 1024>;
+
+template <typename IsActive>
+PortMap makePortMap(IsActive isActive)
+{
+    PortMap map {};
+    int callbackIndex = 0;
+    for (int port = 0; port < (int) map.size(); ++port)
+        map[(size_t) port] = isActive(port) ? callbackIndex++ : -1;
+    return map;
+}
+
+inline int callbackPort(const PortMap& map, int physicalPort)
+{
+    return physicalPort >= 0 && physicalPort < (int) map.size() ? map[(size_t) physicalPort] : -1;
+}
+
 inline void copyInput(const float* const* in, int count, int port, float* dest, int n)
 {
     if (port >= 0 && port < count && in[port] != nullptr)
