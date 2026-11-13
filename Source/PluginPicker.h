@@ -10,7 +10,9 @@ class GsuitePluginPicker final : public juce::Component, private juce::ListBoxMo
 {
 public:
     GsuitePluginPicker(const juce::Array<juce::PluginDescription>& known,
-                       std::function<void(const juce::PluginDescription&)> onChoose)
+                       std::function<void(const juce::PluginDescription&)> onChoose,
+                       std::function<void()> onScan,
+                       std::function<void(juce::Component&)> onWaves)
         : choose(std::move(onChoose)), list("Plugins", this)
     {
         for (const auto& item : known) plugins.push_back(item);
@@ -26,6 +28,14 @@ public:
         group.onChange = [this] { filter(); };
         addAndMakeVisible(list);
         addAndMakeVisible(count);
+        addAndMakeVisible(scan);
+        addAndMakeVisible(waves);
+        scan.onClick = [this, onScan = std::move(onScan)]
+        {
+            if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+            juce::MessageManager::callAsync(onScan);
+        };
+        waves.onClick = [this, onWaves = std::move(onWaves)] { onWaves(waves); };
         search.setTextToShowWhenEmpty("Escribe el nombre o fabricante...", juce::Colours::grey);
         search.onTextChange = [this] { filter(); };
         search.onReturnKey = [this] { select(); };
@@ -41,7 +51,9 @@ public:
         search.setBounds(10, 10, getWidth() - 20, 32);
         group.setBounds(10, 49, 160, 28);
         count.setBounds(185, 49, getWidth() - 195, 28);
-        list.setBounds(10, 84, getWidth() - 20, getHeight() - 94);
+        scan.setBounds(10, 84, 130, 28);
+        waves.setBounds(148, 84, 120, 28);
+        list.setBounds(10, 120, getWidth() - 20, getHeight() - 130);
     }
 private:
     int getNumRows() override { return (int) matches.size(); }
@@ -113,5 +125,6 @@ private:
     juce::TextEditor search;
     juce::ComboBox group;
     juce::Label count;
+    juce::TextButton scan { "Escanear VST3" }, waves { "Waves / CLA" };
     juce::ListBox list;
 };
