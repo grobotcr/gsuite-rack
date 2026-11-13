@@ -23,7 +23,8 @@ public:
                     engine.disarm();
                     const juce::ScopedLock guard(engine.lock);
                     auto& rack = *engine.racks[(size_t) row];
-                    (col < 2 ? rack.input : rack.output)[(size_t) (col % 2)] = box.getSelectedId() - 2;
+                    (col < 2 ? rack.input : rack.output)[(size_t) (col % 2)] =
+                        ports[(size_t) row][(size_t) col].getSelectedId() - 2;
                 };
             }
         refresh();

@@ -431,6 +431,30 @@ void MainComponent::paint(juce::Graphics& g)
             rackFinish::metal(g, { 45 + (w - 70) * 0.5f, 160, (w - 70) * 0.5f, h - 310 },
                               juce::Colour(0xff363939), juce::Colour(0xff1c2020));
         }
+        else if (page == Page::settings)
+        {
+            for (const auto& area : { juce::Rectangle<float>(28, 140, w - 56, 110),
+                                      juce::Rectangle<float>(28, 263, w - 56, 110),
+                                      juce::Rectangle<float>(28, 389, w - 56, 166) })
+                rackFinish::metal(g, area, juce::Colour(0xff383b3b), juce::Colour(0xff222525));
+            g.setColour(secondary); g.setFont(13.0f);
+            g.drawText("Abre el selector de la consola y actualiza la lista de VST3.",
+                       425, 199, (int) w - 470, 28, juce::Justification::centredLeft);
+            g.drawText("Control MIDI y seguimiento del canal desde Mixing Station.",
+                       275, 320, (int) w - 320, 28, juce::Justification::centredLeft);
+            g.drawText("La interfaz original del fabricante se abre por defecto. Activa el editor seguro si un VST3 falla.",
+                       315, 444, (int) w - 350, 30, juce::Justification::centredLeft);
+        }
+        else if (page == Page::sessions)
+        {
+            rackFinish::metal(g, { 28, 140, w - 56, 95 },
+                              juce::Colour(0xff383b3b), juce::Colour(0xff222525));
+            g.setColour(accent); g.setFont(rackFinish::lettering(16.0f, true));
+            g.drawText("SESIONES Y SNAPSHOTS", 40, 145, 480, 28, juce::Justification::centredLeft);
+            g.setColour(secondary); g.setFont(12.0f);
+            g.drawText("Guardar o recuperar un snapshot silencia el audio. Reactívalo al comprobar las rutas.",
+                       40, 225, (int) w - 80, 20, juce::Justification::centredLeft);
+        }
     }
 }
 
@@ -1741,9 +1765,22 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     closeEditors(); dockOpen = false;
     networkRemote.configure(previousNetwork);
     selected = 0; bank = 0; refresh(); setOverview(true); resized();
-    auto snapshot = createComponentSnapshot(getLocalBounds());
-    juce::FileOutputStream output(screenshot);
-    if (!output.openedOk() || !juce::PNGImageFormat().writeImageToStream(snapshot, output)) return 30;
+    auto capture = [this](const juce::File& file)
+    {
+        auto image = createComponentSnapshot(getLocalBounds());
+        juce::FileOutputStream output(file);
+        return output.openedOk() && juce::PNGImageFormat().writeImageToStream(image, output);
+    };
+    if (!capture(screenshot)) return 30;
+    setPage(Page::show);
+    if (!capture(screenshot.getSiblingFile("G-RACK-Show.png"))) return 54;
+    setPage(Page::patch);
+    if (!capture(screenshot.getSiblingFile("G-RACK-Patch.png"))) return 55;
+    setPage(Page::settings);
+    if (!capture(screenshot.getSiblingFile("G-RACK-Ajustes.png"))) return 56;
+    setPage(Page::sessions);
+    if (!capture(screenshot.getSiblingFile("G-RACK-Sesiones.png"))) return 57;
+    setOverview(true);
     gsuite::log("UI TEST passed: scan/load/native+generic editors/process/session/network follow-select/last plugin/banks/snapshot");
     return 0;
 }
