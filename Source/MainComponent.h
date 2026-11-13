@@ -3,6 +3,7 @@
 #include "WaveShellScan.h"
 #include "MidiRemote.h"
 #include "MixingStationRemote.h"
+#include "OverviewPluginHost.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class MainComponent final : public juce::Component, private juce::Timer,
@@ -64,7 +65,7 @@ private:
     juce::Label dockTitle;
     juce::TextButton dockClose { "Cerrar" };
     std::array<juce::TextButton, RackEngine::slotCount> dockSlots;
-    juce::Viewport dockViewport { "Editor del plugin" };
+    OverviewPluginHost dockViewport { "Editor del plugin" };
     bool dockOpen = false;
     int dockSlot = -1;
     RackEngine::ChainSnapshot copiedChain;
@@ -73,7 +74,7 @@ private:
     juce::ComboBox rackCountSelector;
     juce::TextButton overviewTab { "OVERVIEW" }, rackTab { "RACK" },
         bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { juce::String::fromUTF8("Diagnóstico") },
-        wavesHelp { "Waves / CLA" }, remoteSettings { "Ajustes / Red" };
+        remoteSettings { "Ajustes / Red" };
     juce::ToggleButton safeEditors { "Editor seguro" };
     std::unique_ptr<WaveShellScan> wavesScan;
     bool overviewMode = true;
@@ -127,7 +128,7 @@ private:
     void openEditor(int slot, bool forceGeneric = false);
     void setOverview(bool);
     void explainWaves();
-    void wavesMenu();
+    void wavesMenu(juce::Component& anchor);
     void startWavesScan(const juce::StringArray& paths = {});
     void session(bool saving);
     void message(const juce::String&);
