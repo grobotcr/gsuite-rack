@@ -13,7 +13,7 @@ compilada**. No ha sido ejecutado ni probado con hardware de audio en macOS.
 - Ventanas originales de plugins o editor genérico cuando no hay interfaz.
 - Selección independiente de entradas y salidas físicas por rack.
 - En Overview: bancos de hasta 16 canales, búsqueda de VST3 agrupados por función,
-  editor de plugin en panel lateral, rutas L/R, controles separados de entrada
+  editor de plugin en ventana independiente en macOS y en panel lateral en Windows, rutas L/R, controles separados de entrada
   y salida y medidores de señal para ambas etapas.
 - Menú contextual de Overview para copiar y pegar cadenas de efectos entre racks.
 - Indicador de CPU del sistema para macOS.
@@ -157,7 +157,7 @@ Documentación de referencia:
 2. En los ajustes globales de Mixing Station, activa **HTTP REST** y consulta el puerto configurado (habitualmente 8080).
 3. En G-RACK abre **Ajustes / Red → Mixing Station / Red...**. Si ambas aplicaciones están en el mismo equipo, usa `http://127.0.0.1:8080`; en otro equipo, sustituye 127.0.0.1 por su IP y usa su puerto REST.
 4. Activa **Seguir canal por red**, asigna cada canal al rack deseado y pulsa **Aplicar**. Los primeros 32 canales se asignan inicialmente 1 a 1. Puedes seleccionar **No seguir** para cualquier canal.
-5. Selecciona otro canal en Mixing Station. G-RACK seleccionará el rack asignado y cambiará al banco correspondiente. Con **Abrir último plugin del rack**, abre el último slot usado; si está vacío, abre el primer plugin disponible. En Overview, el editor permanece dentro de Overview.
+5. Selecciona otro canal en Mixing Station. G-RACK seleccionará el rack asignado y cambiará al banco correspondiente. Con **Abrir último plugin del rack**, abre el último slot usado; si está vacío, abre el primer plugin disponible. En Overview, macOS abre una ventana independiente y Windows usa el panel lateral.
 6. Para seguir botones de selección físicos de la consola, activa en Mixing Station el seguimiento de canal de la consola cuando esté disponible. En los modelos que lo requieran, utiliza seguimiento de Solo/PAFL. La disponibilidad depende del modelo y sus ajustes.
 
 Los números de la tabla corresponden al índice global de canal de la API de Mixing Station más uno. Los canales de entrada suelen ocupar los primeros índices; después pueden venir buses/retornos. Deja sin asignar los que no quieras seguir. Los racks fuera del tamaño activo (8/16/24/32) no se seleccionan y conservan su asignación para cuando vuelvan a estar activos.
