@@ -13,7 +13,7 @@ compilada**. No ha sido ejecutado ni probado con hardware de audio en macOS.
 - Ventanas originales de plugins o editor genérico cuando no hay interfaz.
 - Selección independiente de entradas y salidas físicas por rack.
 - En Overview: bancos de hasta 16 canales, búsqueda de VST3 agrupados por función,
-  editor de plugin en ventana independiente en macOS y en panel lateral en Windows, rutas L/R, controles separados de entrada
+  editor de plugin integrado con ajuste proporcional en macOS y panel lateral en Windows, rutas L/R, controles separados de entrada
   y salida y medidores de señal para ambas etapas.
 - Menú contextual de Overview para copiar y pegar cadenas de efectos entre racks.
 - Indicador de CPU del sistema para macOS.
@@ -157,7 +157,7 @@ Documentación de referencia:
 2. En los ajustes globales de Mixing Station, activa **HTTP REST** y consulta el puerto configurado (habitualmente 8080).
 3. En G-RACK abre **Ajustes / Red → Mixing Station / Red...**. Si ambas aplicaciones están en el mismo equipo, usa `http://127.0.0.1:8080`; en otro equipo, sustituye 127.0.0.1 por su IP y usa su puerto REST.
 4. Activa **Seguir canal por red**, asigna cada canal al rack deseado y pulsa **Aplicar**. Los primeros 32 canales se asignan inicialmente 1 a 1. Puedes seleccionar **No seguir** para cualquier canal.
-5. Selecciona otro canal en Mixing Station. G-RACK seleccionará el rack asignado y cambiará al banco correspondiente. Con **Abrir último plugin del rack**, abre el último slot usado; si está vacío, abre el primer plugin disponible. En Overview, macOS abre una ventana independiente y Windows usa el panel lateral.
+5. Selecciona otro canal en Mixing Station. G-RACK seleccionará el rack asignado y cambiará al banco correspondiente. Con **Abrir último plugin del rack**, abre el último slot usado; si está vacío, abre el primer plugin disponible. En Overview, macOS ajusta el editor al espacio disponible dentro de la misma ventana.
 6. Para seguir botones de selección físicos de la consola, activa en Mixing Station el seguimiento de canal de la consola cuando esté disponible. En los modelos que lo requieran, utiliza seguimiento de Solo/PAFL. La disponibilidad depende del modelo y sus ajustes.
 
 Los números de la tabla corresponden al índice global de canal de la API de Mixing Station más uno. Los canales de entrada suelen ocupar los primeros índices; después pueden venir buses/retornos. Deja sin asignar los que no quieras seguir. Los racks fuera del tamaño activo (8/16/24/32) no se seleccionan y conservan su asignación para cuando vuelvan a estar activos.
@@ -167,3 +167,13 @@ El estado de conexión se ve en este cuadro y al colocar el puntero sobre **Ajus
 Esta implementación usa peticiones HTTP de lectura a `/app/state` y `/app/ui/selectedChannel`, fuera del hilo de audio. **No usa ProLink, no aparece en la opción SuperRack de Mixing Station y no necesita su licencia de integración SuperRack.** La licencia habitual de Mixing Station para la consola sigue siendo independiente. Requiere la versión de escritorio con la API: la app de iPad/iPhone/Android por sí sola no proporciona este enlace. No transmite audio por Wi-Fi ni controla parámetros de plugins ni recupera snapshots.
 
 Pruebas automatizadas: conexión HTTP local, índices de canales, errores de respuesta, cambios entre bancos, conservación de Overview, último plugin, racks inactivos, desconexión y reconexión. La prueba con una consola física y Mixing Station real queda pendiente; no se garantiza compatibilidad de todos los modelos sin esa prueba.
+
+
+### Behringer WING por USB (macOS)
+
+1. Conecta el puerto USB de audio de la WING al Mac. En G-RACK, abre **Dispositivo**, elige la interfaz USB de la WING como entrada y salida y activa los puertos que utilizarás.
+2. En la WING, asigna el envío de un insert externo a una salida USB libre (por ejemplo, USB 1) y el retorno del insert a la entrada USB correspondiente. En G-RACK, selecciona esa entrada y salida en un rack mono y carga un VST3 mono. Para estéreo, reserva dos puertos.
+3. Verifica primero un canal con el insert en bypass y el nivel bajo. Activa el procesamiento y compara la señal. Evita reenviar el retorno USB a su propio envío.
+4. Si quieres seguimiento de canal, conecta Mixing Station de escritorio a la WING por red y configura **Ajustes / Red** en G-RACK. La conexión USB lleva el audio; Mixing Station solo comunica la selección de canal.
+
+La WING ofrece hasta 48 entradas y 48 salidas USB; G-RACK conserva su límite de 32 racks. El ruteo debe comprobarse en la consola antes de usarlo en vivo.
