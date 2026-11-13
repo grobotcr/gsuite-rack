@@ -24,6 +24,7 @@ FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.
   GIT_TAG 8.0.12 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
 juce_add_gui_app(GSuiteRack PRODUCT_NAME "G-RACK"
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Assets/GRackMixer.svg"
   COMPANY_NAME "GSUITE" BUNDLE_ID "org.gsuite.rack"
   MICROPHONE_PERMISSION_ENABLED TRUE
   MICROPHONE_PERMISSION_TEXT "G-RACK necesita recibir audio de tu consola o interfaz."
@@ -32,6 +33,11 @@ juce_add_gui_app(GSuiteRack PRODUCT_NAME "G-RACK"
   HARDENED_RUNTIME_ENABLED FALSE)
 target_sources(GSuiteRack PRIVATE Source/Main.cpp Source/Engine.cpp Source/MainComponent.cpp
   Source/PluginScanner.cpp)
+if(APPLE)
+  enable_language(OBJCXX)
+  target_sources(GSuiteRack PRIVATE Source/OverviewPluginHost.mm)
+  set_property(TARGET GSuiteRack PROPERTY OBJCXX_STANDARD 17)
+endif()
 target_compile_definitions(GSuiteRack PRIVATE
   JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST=0
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=0)
