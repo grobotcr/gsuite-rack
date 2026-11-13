@@ -1243,7 +1243,7 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     auto* embedded = dockViewport.getViewedComponent();
     if (!editors.empty() || embedded->getPeer() != getPeer()) return 39;
     const auto savedSize = getLocalBounds();
-    embedded->setSize(1300, 900);
+    if (embedded->getWidth() < 1000 || embedded->getHeight() < 700) return 43;
     setSize(1120, 820);
     if (!dockViewport.getLocalBounds().contains(embedded->getBoundsInParent())) return 40;
     setSize(1600, 980);
