@@ -1,9 +1,6 @@
 name: G-RACK - macOS Universal
 on:
   workflow_dispatch:
-  push:
-    branches: [work/mac-overview-parity]
-    paths: [.github/workflows/build-mac.yml]
 permissions:
   contents: read
 jobs:
