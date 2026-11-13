@@ -1,9 +1,6 @@
 name: G-RACK - macOS Universal
 on:
   workflow_dispatch:
-  push:
-    branches: [work/mac-overview-parity]
-    paths: [.github/workflows/build-mac.yml]
 permissions:
   contents: read
 jobs:
@@ -32,13 +29,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: G-RACK-Overview-Metal
-          path: build-mac/G-RACK-Overview.png
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
           name: G-RACK-Mac-Universal-Prueba
           path: dist/G-RACK-Mac-Universal-Prueba.zip
           if-no-files-found: error
           retention-days: 30
-# Rebuild after compact panel adjustment.
