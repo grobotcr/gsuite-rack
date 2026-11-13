@@ -1759,8 +1759,9 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     engine.setMacroAction(15, 18);
     engine.playHead.bpm = 95.0;
     tempoInput.setText("95.0", juce::dontSendNotification);
-    engine.sessionNotes = "Prueba de sesión";
-    sessionNotes.setText("Prueba de sesión", juce::dontSendNotification);
+    const auto expectedNotes = juce::String::fromUTF8("Prueba de sesión");
+    engine.sessionNotes = expectedNotes;
+    sessionNotes.setText(expectedNotes, juce::dontSendNotification);
     // This runs on the message thread and exercises a real VST3 wrapper, not a mock.
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> descriptions;
@@ -1810,7 +1811,14 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
         + " notes=" + engine.sessionNotes);
     if (engine.getMacroAction(15) != 18) return 53;
     if (std::abs(engine.playHead.bpm.load() - 95.0) > 0.01) return 58;
-    if (engine.sessionNotes != "Prueba de sesión") return 59;
+    if (engine.sessionNotes != expectedNotes)
+    {
+        gsuite::log("UI TEST notes mismatch: expected=" + juce::String(expectedNotes.length())
+            + " actual=" + juce::String(engine.sessionNotes.length())
+            + " expectedUTF8=" + juce::String::toHexString(expectedNotes.toRawUTF8(), expectedNotes.getNumBytesAsUTF8())
+            + " actualUTF8=" + juce::String::toHexString(engine.sessionNotes.toRawUTF8(), engine.sessionNotes.getNumBytesAsUTF8()));
+        return 59;
+    }
     runMacro(0);
     if (engine.isGroupMuted(0) || engine.isEffectivelyMuted(0)) return 48;
     selected = 0; refresh(); setOverview(true);
