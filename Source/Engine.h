@@ -96,6 +96,7 @@ private:
     std::atomic<bool> armed { false };
     std::atomic<int> activeRackCount { rackCount };
     juce::MidiBuffer midi;
+    gsuite::PortMap inputPortMap {}, outputPortMap {};
     int capacity = 256;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RackEngine)
 };
