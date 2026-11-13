@@ -38,5 +38,19 @@ int main()
     require(gsuite::sanitizeAndPeak(bad, 4) == 0.6f);
     require(bad[0] == 0 && bad[1] == 0 && bad[2] == -0.6f);
     require(gsuite::sanitizeAndPeak(nullptr, 0) == 0.0f);
+    // WING USB 17 and 48 enabled, all earlier ports disabled.
+    const auto inputMap = gsuite::makePortMap([](int p) { return p == 16 || p == 47; });
+    const auto outputMap = gsuite::makePortMap([](int p) { return p == 3 || p == 47; });
+    const float* usbIn[] { a, loud };
+    float usb4[4] {}, usb48[4] {};
+    float* usbOut[] { usb4, usb48 };
+    gsuite::copyInput(usbIn, 2, gsuite::callbackPort(inputMap, 16), buffer, 4);
+    gsuite::sumOutput(usbOut, 2, gsuite::callbackPort(outputMap, 47), buffer, 4);
+    require(usb4[0] == 0.0f && usb48[0] == a[0]);
+    gsuite::copyInput(usbIn, 2, gsuite::callbackPort(inputMap, 47), buffer, 4);
+    gsuite::sumOutput(usbOut, 2, gsuite::callbackPort(outputMap, 3), buffer, 4);
+    require(usb4[0] == loud[0] && usb48[0] == a[0]);
+    for (int p : { -1, 0, 17, 48, 1024 })
+        require(gsuite::callbackPort(inputMap, p) == -1);
     std::cout << "Routing tests passed\n";
 }
