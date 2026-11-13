@@ -109,7 +109,6 @@ MainComponent::MainComponent()
         tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM", juce::dontSendNotification);
         tempoInput.giveAwayKeyboardFocus();
     };
-    tempoInput.onFocusLost = tempoInput.onReturnKey;
     importKeys.onClick = [this] { keyAssignments(false); };
     exportKeys.onClick = [this] { keyAssignments(true); };
     clearKeys.onClick = [this]
@@ -1759,7 +1758,9 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (!engine.setMacroAction(0, 6) || engine.setMacroAction(0, 999)) return 46;
     engine.setMacroAction(15, 18);
     engine.playHead.bpm = 95.0;
+    tempoInput.setText("95.0", juce::dontSendNotification);
     engine.sessionNotes = "Prueba de sesión";
+    sessionNotes.setText("Prueba de sesión", juce::dontSendNotification);
     // This runs on the message thread and exercises a real VST3 wrapper, not a mock.
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> descriptions;
@@ -1804,8 +1805,12 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (!engine.isGroupMember(0, 0) || !engine.isGroupMuted(0)
         || !engine.isEffectivelyMuted(0) || engine.isEffectivelyMuted(1)
         || engine.getMacroAction(0) != 6) return 47;
-    if (engine.getMacroAction(15) != 18 || std::abs(engine.playHead.bpm.load() - 95.0) > 0.01
-        || engine.sessionNotes != "Prueba de sesión") return 53;
+    gsuite::log("UI TEST session: key16=" + juce::String(engine.getMacroAction(15))
+        + " BPM=" + juce::String(engine.playHead.bpm.load(), 2)
+        + " notes=" + engine.sessionNotes);
+    if (engine.getMacroAction(15) != 18) return 53;
+    if (std::abs(engine.playHead.bpm.load() - 95.0) > 0.01) return 58;
+    if (engine.sessionNotes != "Prueba de sesión") return 59;
     runMacro(0);
     if (engine.isGroupMuted(0) || engine.isEffectivelyMuted(0)) return 48;
     selected = 0; refresh(); setOverview(true);
