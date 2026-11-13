@@ -1,6 +1,9 @@
 name: G-RACK - macOS Universal
 on:
   workflow_dispatch:
+  push:
+    branches: [work/mac-overview-parity]
+    paths: [.github/workflows/build-mac.yml]
 permissions:
   contents: read
 jobs:
@@ -20,7 +23,13 @@ jobs:
           test -n "$plugin"
           icon="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")"
           test -s "$app/Contents/Resources/${icon%.icns}.icns"
-          "$app/Contents/MacOS/G-RACK" --gsuite-ui-test "$plugin" "$PWD/build-mac/G-RACK-Overview.png"
+          result=0
+          "$app/Contents/MacOS/G-RACK" --gsuite-ui-test "$plugin" "$PWD/build-mac/G-RACK-Overview.png" || result=$?
+          if [ "$result" -ne 0 ]; then
+            tail -80 "$HOME/Library/GSUITE RACK/diagnostico.log" || true
+            lldb --batch -o run -k 'thread backtrace' -- "$app/Contents/MacOS/G-RACK" --gsuite-ui-test "$plugin" "$PWD/build-mac/G-RACK-Overview.png" || true
+            exit "$result"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: G-RACK-Mac-Universal-Prueba
