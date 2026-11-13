@@ -1,6 +1,9 @@
 name: G-RACK - macOS Universal
 on:
   workflow_dispatch:
+  push:
+    branches: [work/mac-overview-parity]
+    paths: [.github/workflows/build-mac.yml]
 permissions:
   contents: read
 jobs:
@@ -27,6 +30,11 @@ jobs:
             lldb --batch -o run -k 'thread backtrace' -- "$app/Contents/MacOS/G-RACK" --gsuite-ui-test "$plugin" "$PWD/build-mac/G-RACK-Overview.png" || true
             exit "$result"
           fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: G-RACK-Overview-Metal
+          path: build-mac/G-RACK-Overview.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: G-RACK-Mac-Universal-Prueba
