@@ -36,3 +36,4 @@ jobs:
           path: dist/G-RACK-Mac-Universal-Prueba.zip
           if-no-files-found: error
           retention-days: 30
+# Rebuild with a fixed-size native VST3 fixture.
