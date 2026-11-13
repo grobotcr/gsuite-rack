@@ -2,7 +2,7 @@ name: G-RACK - Windows x64
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, work/mac-overview-parity]
     paths:
       - Source/**
       - tests/**
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: G-RACK-0.4-Interfaz
-          path: build-windows/G-RACK-0.4-Overview.png
+          path: build-windows/G-RACK-*.png
           if-no-files-found: error
           retention-days: 30
       - name: Collect diagnostics

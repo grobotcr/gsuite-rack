@@ -173,7 +173,7 @@ MainComponent::MainComponent()
     latencySummary.setFont(rackFinish::digits(12.0f));
     latencySummary.setText("LAT --", juce::dontSendNotification);
     latencySummary.setTooltip(juce::String::fromUTF8("Estimación de ida y vuelta: latencias declaradas del dispositivo más la cadena de plugins más lenta entre los canales activos. No mide la latencia real de la red o la consola."));
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < RackEngine::macroCount; ++i)
     {
         auto& button = macroButtons[(size_t) i];
         makeButton(button);
@@ -435,7 +435,20 @@ void MainComponent::paint(juce::Graphics& g)
     rackFinish::screw(g, w - 23.0f, 50.0f);
     rackFinish::screw(g, 12.0f, h - 13.0f);
     rackFinish::screw(g, w - 12.0f, h - 13.0f);
-    if (page == Page::rack)
+    if (page == Page::overview)
+    {
+        constexpr float sidebarWidth = 236.0f;
+        const float x = w - sidebarWidth - 12.0f;
+        rackFinish::metal(g, { x, 111.0f, sidebarWidth, h - 185.0f },
+                          juce::Colour(0xff393c3c), juce::Colour(0xff1c2020));
+        g.setColour(accent);
+        g.setFont(rackFinish::lettering(14.0f, true));
+        g.drawText("USER KEYS", (int) x + 12, 125, 205, 25, juce::Justification::centredLeft);
+        g.drawText("GRUPOS DE MUTE", (int) x + 12, 550, 205, 25, juce::Justification::centredLeft);
+        g.setColour(juce::Colour(0xff6b6d69));
+        g.fillRect((int) x + 12, 539, 212, 1);
+    }
+    else if (page == Page::rack)
     {
         rackFinish::metal(g, { 199, 111, w - 211, h - 188 },
                           juce::Colour(0xff3b3d3d), juce::Colour(0xff222525));
@@ -496,6 +509,8 @@ void MainComponent::setPage(Page next)
     overviewMode = enabled; overview.setVisible(enabled);
     for (auto& knob : overviewGains) knob.setVisible(enabled);
     for (auto& knob : overviewInputGains) knob.setVisible(enabled);
+    for (auto& button : macroButtons) button.setVisible(enabled);
+    for (auto& button : groupButtons) button.setVisible(enabled);
     if (!enabled) { dockOpen = false; closeEditors(); }
     const bool showDock = enabled && dockOpen;
     for (auto* child : { static_cast<juce::Component*>(&dockBackground), static_cast<juce::Component*>(&dockTitle),
@@ -560,7 +575,9 @@ void MainComponent::resized()
     patchTab.setBounds(210, 65, 82, 28); showTab.setBounds(298, 65, 82, 28);
     sessionsTab.setBounds(386, 65, 101, 28); settingsTab.setBounds(493, 65, 99, 28);
     bankA.setBounds(612, 65, 145, 28); bankB.setBounds(763, 65, 145, 28);
-    overview.setBounds(12, 111, getWidth() - 24, getHeight() - 238);
+    constexpr int sidebarWidth = 236;
+    const int sidebarX = getWidth() - sidebarWidth - 12;
+    overview.setBounds(12, 111, sidebarX - 20, getHeight() - 185);
     patchPanel.setBounds(12, 111, getWidth() - 24, getHeight() - 238);
     const float stripWidth = (float) overview.getWidth() / (float) visibleColumns();
     for (int col = 0; col < visibleColumns(); ++col)
@@ -645,13 +662,13 @@ void MainComponent::resized()
     settingsSafetyLabel.setBounds(40, 402, 420, 28);
     safeEditors.setBounds(40, 443, 260, 34);
     diagnostics.setBounds(40, 494, 180, 35);
-    const int actionsY = bottom - 53;
-    const int usable = getWidth() - 32;
-    const int gap = 7, buttonWidth = (usable - gap * 7) / 8;
-    for (int i = 0; i < 4; ++i)
-        macroButtons[(size_t) i].setBounds(16 + i * (buttonWidth + gap), actionsY, buttonWidth, 34);
+    const int keyWidth = (sidebarWidth - 36) / 2;
+    for (int i = 0; i < RackEngine::macroCount; ++i)
+        macroButtons[(size_t) i].setBounds(sidebarX + 12 + (i % 2) * (keyWidth + 12),
+            163 + (i / 2) * 46, keyWidth, 40);
     for (int i = 0; i < RackEngine::muteGroupCount; ++i)
-        groupButtons[(size_t) i].setBounds(16 + (i + 4) * (buttonWidth + gap), actionsY, buttonWidth, 34);
+        groupButtons[(size_t) i].setBounds(sidebarX + 12 + (i % 2) * (keyWidth + 12),
+            590 + (i / 2) * 46, keyWidth, 40);
     status.setBounds(16, bottom, getWidth() - 415, 49);
     live.setBounds(right - 370, bottom + 6, 175, 39);
     stop.setBounds(right - 185, bottom + 6, 185, 39);
@@ -1276,7 +1293,9 @@ void MainComponent::updateActionButtons()
     {
         const auto caption = juce::String(i + 1) + "  " + actionName(engine.getMacroAction(i));
         showMacroButtons[(size_t) i].setButtonText(caption);
-        if (i < 4) macroButtons[(size_t) i].setButtonText("F" + caption);
+        const auto shortName = actionName(engine.getMacroAction(i))
+            .replace("Asignar...", "LIBRE").replace("Mute grupo ", "MUTE G");
+        macroButtons[(size_t) i].setButtonText(juce::String(i + 1) + "  " + shortName);
     }
     const auto types = engine.knownPlugins.getTypes();
     for (int i = 0; i < RackEngine::hotPluginCount; ++i)
@@ -1290,8 +1309,8 @@ void MainComponent::updateActionButtons()
     for (int group = 0; group < RackEngine::muteGroupCount; ++group)
     {
         auto& button = groupButtons[(size_t) group];
-        button.setButtonText("GRUPO " + juce::String(group + 1)
-            + (engine.isGroupMuted(group) ? "  MUTE" : "  ON"));
+        button.setButtonText("MUTE " + juce::String(group + 1)
+            + (engine.isGroupMuted(group) ? "  ON" : "  OFF"));
         button.setColour(juce::TextButton::buttonColourId,
             engine.isGroupMuted(group) ? juce::Colour(0xff843a47) : juce::Colour(0xff365045));
     }
@@ -1319,7 +1338,7 @@ void MainComponent::showMacroMenu(int button)
     menu.addSubMenu("Canales", channels);
     juce::Component::SafePointer<MainComponent> safe(this);
     auto& anchor = page == Page::show ? showMacroButtons[(size_t) button]
-                  : macroButtons[(size_t) juce::jmin(3, button)];
+                  : macroButtons[(size_t) button];
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(anchor),
         [safe, button](int choice)
         {
@@ -1744,8 +1763,14 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
         || mode.getItemText(1) != juce::String::fromUTF8("Estéreo")
         || showHotLabel.getText() != juce::String::fromUTF8("HOT PLUGINS  /  ACCESO RÁPIDO")
         || settingsSafetyLabel.getText() != juce::String::fromUTF8("SEGURIDAD Y DIAGNÓSTICO")) return 33;
+    setOverview(true);
+    if (!macroButtons[15].isVisible() || !groupButtons[3].isVisible()
+        || macroButtons[15].getX() <= overview.getRight()
+        || groupButtons[3].getX() <= overview.getRight()
+        || !groupButtons[0].getButtonText().startsWith("MUTE 1")) return 60;
     setPage(Page::show);
-    if (!showMacroButtons[15].isVisible() || !hotButtons[11].isVisible()) return 50;
+    if (!showMacroButtons[15].isVisible() || !hotButtons[11].isVisible()
+        || macroButtons[0].isVisible() || groupButtons[0].isVisible()) return 50;
     setPage(Page::patch);
     if (!patchPanel.isVisible()) return 51;
     setPage(Page::settings);
