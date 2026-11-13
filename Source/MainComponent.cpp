@@ -84,8 +84,67 @@ MainComponent::MainComponent()
     theme.setColour(juce::Slider::trackColourId, accent);
     setLookAndFeel(&theme);
     for (auto* b : { &audio, &plugins, &save, &open, &live, &stop, &clearClip,
-                     &overviewTab, &rackTab, &bankA, &bankB, &diagnostics }) makeButton(*b);
+                     &overviewTab, &rackTab, &patchTab, &showTab, &sessionsTab,
+                     &settingsTab, &bankA, &bankB, &diagnostics, &tapTempo,
+                     &snapshotSave, &snapshotRecall }) makeButton(*b);
     addAndMakeVisible(overview); addAndMakeVisible(safeEditors);
+    addAndMakeVisible(patchPanel);
+    for (auto* label : { &tempoLabel, &settingsAudioLabel, &settingsControlLabel,
+                         &settingsSafetyLabel, &showKeysLabel, &showHotLabel, &sessionNotesLabel })
+    {
+        addAndMakeVisible(*label);
+        label->setColour(juce::Label::textColourId, rackFinish::amber);
+        label->setFont(rackFinish::lettering(16.0f, true));
+    }
+    addAndMakeVisible(snapshotSelector);
+    addAndMakeVisible(sessionNotes);
+    sessionNotes.setMultiLine(true);
+    sessionNotes.setReturnKeyStartsNewLine(true);
+    sessionNotes.setTextToShowWhenEmpty("Notas de esta sesión", juce::Colours::grey);
+    sessionNotes.onTextChange = [this] { engine.sessionNotes = sessionNotes.getText().substring(0, 16384); };
+    settingsAudioLabel.setText("AUDIO Y PLUGINS", juce::dontSendNotification);
+    settingsControlLabel.setText("CONTROL Y RED", juce::dontSendNotification);
+    settingsSafetyLabel.setText("SEGURIDAD Y DIAGNÓSTICO", juce::dontSendNotification);
+    showKeysLabel.setText("USER KEYS  /  16 ACCIONES ASIGNABLES", juce::dontSendNotification);
+    showHotLabel.setText("HOT PLUGINS  /  ACCESO RÁPIDO", juce::dontSendNotification);
+    sessionNotesLabel.setText("NOTAS DE LA SESIÓN", juce::dontSendNotification);
+    for (int slot = 0; slot < 8; ++slot)
+        snapshotSelector.addItem("Snapshot " + juce::String(slot + 1), slot + 1);
+    snapshotSelector.setSelectedId(1, juce::dontSendNotification);
+    snapshotSave.onClick = [this] { saveSnapshot(false); };
+    snapshotRecall.onClick = [this] { saveSnapshot(true); };
+    for (int i = 0; i < RackEngine::macroCount; ++i)
+    {
+        auto& button = showMacroButtons[(size_t) i];
+        makeButton(button);
+        button.onClick = [this, i] { runMacro(i); };
+        button.onPopup = [this, i] { showMacroMenu(i); };
+        button.setTooltip("Clic para ejecutar; clic derecho para asignar otra acción.");
+    }
+    for (int i = 0; i < RackEngine::hotPluginCount; ++i)
+    {
+        auto& button = hotButtons[(size_t) i];
+        makeButton(button);
+        button.onClick = [this, i] { runHot(i); };
+        button.onPopup = [this, i] { showHotPicker(i); };
+        button.setTooltip("Clic para cargar el plugin al canal seleccionado; clic derecho para asignar.");
+    }
+    tapTempo.onClick = [this]
+    {
+        const auto now = juce::Time::currentTimeMillis();
+        if (lastTapMs > 0 && now - lastTapMs >= 180 && now - lastTapMs <= 3000)
+        {
+            taps[(size_t) (tapCount++ % 4)] = now - lastTapMs;
+            const int count = juce::jmin(4, tapCount);
+            juce::int64 total = 0;
+            for (int i = 0; i < count; ++i) total += taps[(size_t) i];
+            engine.playHead.bpm = juce::jlimit(20.0, 300.0, 60000.0 * count / (double) total);
+        }
+        else tapCount = 0;
+        lastTapMs = now;
+        tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM",
+                           juce::dontSendNotification);
+    };
     makeButton(remoteSettings);
     remoteSettings.onClick = [this] { showRemoteSettings(); };
     addAndMakeVisible(cpuLabel);
@@ -93,8 +152,9 @@ MainComponent::MainComponent()
     addAndMakeVisible(latencySummary);
     latencySummary.setColour(juce::Label::textColourId, accent);
     latencySummary.setFont(rackFinish::digits(12.0f));
+    latencySummary.setText("LAT --", juce::dontSendNotification);
     latencySummary.setTooltip("Estimación de ida y vuelta: latencias declaradas del dispositivo más la cadena de plugins más lenta entre los canales activos. No mide la latencia real de la red o la consola.");
-    for (int i = 0; i < RackEngine::macroCount; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         auto& button = macroButtons[(size_t) i];
         makeButton(button);
@@ -181,11 +241,20 @@ MainComponent::MainComponent()
             else choosePlugin(i);
         };
     }
-    safeEditors.setToggleState(true, juce::dontSendNotification);
-    safeEditors.onClick = [this] { if (dockOpen && dockSlot >= 0) openDock(dockSlot); };
+    const auto preferences = juce::JSON::parse(engine.dataFolder().getChildFile("ui-settings.json"));
+    safeEditors.setToggleState(preferences.isObject() && (bool) preferences["safeEditors"], juce::dontSendNotification);
+    safeEditors.onClick = [this]
+    {
+        saveUiPreferences();
+        if (dockOpen && dockSlot >= 0) openDock(dockSlot);
+    };
     safeEditors.setTooltip(juce::String::fromUTF8("Evita la ventana del fabricante. PARAM siempre abre los controles genéricos."));
     overviewTab.onClick = [this] { setOverview(true); };
     rackTab.onClick = [this] { setOverview(false); };
+    patchTab.onClick = [this] { setPage(Page::patch); };
+    showTab.onClick = [this] { setPage(Page::show); };
+    sessionsTab.onClick = [this] { setPage(Page::sessions); };
+    settingsTab.onClick = [this] { setPage(Page::settings); };
     bankA.onClick = [this] { bank = 0; if (dockOpen) { closeEditors(); selected %= 16; rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
     bankB.onClick = [this] { if (engine.getActiveRackCount() <= 16) return; bank = 1; if (dockOpen) { closeEditors(); selected = juce::jmin(engine.getActiveRackCount() - 1, 16 + selected % 16); rackList.selectRow(selected); updateDock(); } updateOverviewGains(); overview.repaint(); };
     diagnostics.onClick = [] { gsuite::diagnosticsFolder().startAsProcess(); };
@@ -297,11 +366,16 @@ MainComponent::MainComponent()
     };
     setSize(1360, 850);
     if (gsuite::editorMarker().existsAsFile())
+    {
+        safeEditors.setToggleState(true, juce::dontSendNotification);
         notice = juce::String::fromUTF8("La última ventana VST3 no se cerró normalmente. Se activó el Editor seguro.");
+    }
     message(engine.initialise());
     updatePorts(); rackList.selectRow(0); refresh(); setOverview(true);
     lastPluginSlots.fill(-1);
     loadNetworkSettings();
+    tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM", juce::dontSendNotification);
+    refreshSnapshots();
     startTimerHz(12);
 }
 
@@ -339,17 +413,40 @@ void MainComponent::paint(juce::Graphics& g)
     rackFinish::screw(g, w - 23.0f, 50.0f);
     rackFinish::screw(g, 12.0f, h - 13.0f);
     rackFinish::screw(g, w - 12.0f, h - 13.0f);
-    if (!overviewMode)
+    if (page == Page::rack)
     {
         rackFinish::metal(g, { 199, 111, w - 211, h - 188 },
                           juce::Colour(0xff3b3d3d), juce::Colour(0xff222525));
         rackFinish::metal(g, { w - 304, 115, 288, h - 195 },
                           juce::Colour(0xff303232), juce::Colour(0xff171a1a));
     }
+    else if (page == Page::show || page == Page::sessions || page == Page::settings)
+    {
+        rackFinish::metal(g, { 12, 111, w - 24, h - 238 },
+                          juce::Colour(0xff3b3d3d), juce::Colour(0xff202323));
+        if (page == Page::show)
+        {
+            rackFinish::metal(g, { 25, 160, (w - 70) * 0.5f, h - 310 },
+                              juce::Colour(0xff363939), juce::Colour(0xff1c2020));
+            rackFinish::metal(g, { 45 + (w - 70) * 0.5f, 160, (w - 70) * 0.5f, h - 310 },
+                              juce::Colour(0xff363939), juce::Colour(0xff1c2020));
+        }
+    }
 }
 
 void MainComponent::setOverview(bool enabled)
 {
+    setPage(enabled ? Page::overview : Page::rack);
+}
+
+void MainComponent::setPage(Page next)
+{
+    page = next;
+    const bool enabled = next == Page::overview;
+    const bool rackPage = next == Page::rack;
+    const bool showPage = next == Page::show;
+    const bool sessionPage = next == Page::sessions;
+    const bool settingsPage = next == Page::settings;
     overviewMode = enabled; overview.setVisible(enabled);
     for (auto& knob : overviewGains) knob.setVisible(enabled);
     for (auto& knob : overviewInputGains) knob.setVisible(enabled);
@@ -363,15 +460,37 @@ void MainComponent::setOverview(bool enabled)
     for (juce::Component* child : std::initializer_list<juce::Component*> { static_cast<juce::Component*>(&rackList), &rackName, &mode,
         &rackBypass, &mute, &gain, &rackTitle, &routingTitle, &inputLabel, &outputLabel, &gainLabel,
         &meter, &latencyLabel, &clearClip })
-        child->setVisible(!enabled);
-    for (auto& input : inputs) input.setVisible(!enabled);
-    for (auto& output : outputs) output.setVisible(!enabled);
+        child->setVisible(rackPage);
+    for (auto& input : inputs) input.setVisible(rackPage);
+    for (auto& output : outputs) output.setVisible(rackPage);
     for (auto& row : rows)
         for (juce::Component* child : std::initializer_list<juce::Component*> { static_cast<juce::Component*>(&row.choose), &row.edit,
             &row.remove, &row.up, &row.down, &row.bypass, &row.parameters })
-            child->setVisible(!enabled);
-    overviewTab.setColour(juce::TextButton::buttonColourId, enabled ? juce::Colour(0xff64502f) : panel);
-    rackTab.setColour(juce::TextButton::buttonColourId, !enabled ? juce::Colour(0xff64502f) : panel);
+            child->setVisible(rackPage);
+    patchPanel.setVisible(next == Page::patch);
+    if (next == Page::patch) patchPanel.refresh();
+    for (auto& button : showMacroButtons) button.setVisible(showPage);
+    for (auto& button : hotButtons) button.setVisible(showPage);
+    for (auto* widget : { static_cast<juce::Component*>(&tapTempo), &tempoLabel,
+                          &showKeysLabel, &showHotLabel }) widget->setVisible(showPage);
+    for (auto* widget : { static_cast<juce::Component*>(&snapshotSave),
+                          static_cast<juce::Component*>(&snapshotRecall),
+                          static_cast<juce::Component*>(&snapshotSelector),
+                          static_cast<juce::Component*>(&sessionNotes), &sessionNotesLabel,
+                          static_cast<juce::Component*>(&save), static_cast<juce::Component*>(&open) })
+        widget->setVisible(sessionPage);
+    for (auto* widget : { static_cast<juce::Component*>(&safeEditors),
+                          static_cast<juce::Component*>(&diagnostics),
+                          static_cast<juce::Component*>(&remoteSettings),
+                          static_cast<juce::Component*>(&audio), static_cast<juce::Component*>(&plugins),
+                          &settingsAudioLabel, &settingsControlLabel, &settingsSafetyLabel })
+        widget->setVisible(settingsPage);
+    for (auto* button : { &overviewTab, &rackTab, &patchTab, &showTab, &sessionsTab, &settingsTab })
+        button->setColour(juce::TextButton::buttonColourId, panel);
+    auto* active = next == Page::overview ? &overviewTab : next == Page::rack ? &rackTab
+        : next == Page::patch ? &patchTab : next == Page::show ? &showTab
+        : next == Page::sessions ? &sessionsTab : &settingsTab;
+    active->setColour(juce::TextButton::buttonColourId, juce::Colour(0xff64502f));
     bankA.setVisible(enabled); bankB.setVisible(enabled && engine.getActiveRackCount() > 16);
     resized(); repaint();
 }
@@ -381,18 +500,15 @@ void MainComponent::resized()
     const int right = getWidth() - 16, bottom = getHeight() - 61;
     title.setBounds(35, 7, 220, 29); subtitle.setBounds(36, 34, 235, 17);
     rackCountSelector.setBounds(270, 13, 132, 30);
-    remoteSettings.setBounds(right - 612, 13, 160, 30);
-    audio.setBounds(right - 440, 13, 108, 30); plugins.setBounds(right - 324, 13, 135, 30);
-    open.setBounds(right - 181, 13, 90, 30); save.setBounds(right - 83, 13, 83, 30);
-    overviewTab.setBounds(16, 65, 130, 28); rackTab.setBounds(152, 65, 96, 28);
-    bankA.setBounds(270, 65, 145, 28); bankB.setBounds(421, 65, 145, 28);
-    safeEditors.setBounds(right - 290, 65, 165, 28); diagnostics.setBounds(right - 118, 65, 118, 28);
-    const int safeLeft = right - 290;
-    cpuLabel.setBounds(570, 65, 75, 28);
-    cpuMeter.setBounds(648, 69, juce::jlimit(58, 160, safeLeft - 648 - 105), 22);
-    latencySummary.setBounds(cpuMeter.getRight() + 8, 65,
-                             juce::jmax(75, safeLeft - cpuMeter.getRight() - 16), 28);
+    cpuLabel.setBounds(right - 328, 14, 76, 28);
+    cpuMeter.setBounds(right - 250, 18, 112, 21);
+    latencySummary.setBounds(right - 128, 14, 128, 28);
+    overviewTab.setBounds(16, 65, 108, 28); rackTab.setBounds(130, 65, 74, 28);
+    patchTab.setBounds(210, 65, 82, 28); showTab.setBounds(298, 65, 82, 28);
+    sessionsTab.setBounds(386, 65, 101, 28); settingsTab.setBounds(493, 65, 99, 28);
+    bankA.setBounds(612, 65, 145, 28); bankB.setBounds(763, 65, 145, 28);
     overview.setBounds(12, 111, getWidth() - 24, getHeight() - 238);
+    patchPanel.setBounds(12, 111, getWidth() - 24, getHeight() - 238);
     const float stripWidth = (float) overview.getWidth() / (float) visibleColumns();
     for (int col = 0; col < visibleColumns(); ++col)
     {
@@ -445,10 +561,37 @@ void MainComponent::resized()
     for (int i = 0; i < RackEngine::slotCount; ++i)
         dockSlots[(size_t) i].setBounds(dockX + 12, dockY + 55 + i * 52, dockSidebar - 12, 46);
     dockViewport.setBounds(dockX + dockSidebar + 10, dockY + 55, dockWidth - dockSidebar - 20, dockH - 67);
+    const int half = (getWidth() - 92) / 2;
+    showKeysLabel.setBounds(38, 127, half - 30, 25);
+    showHotLabel.setBounds(61 + half, 127, half - 30, 25);
+    const int keyWidth = (half - 48) / 4, hotWidth = (half - 48) / 3;
+    for (int i = 0; i < RackEngine::macroCount; ++i)
+        showMacroButtons[(size_t) i].setBounds(42 + (i % 4) * (keyWidth + 10),
+            183 + (i / 4) * 83, keyWidth, 65);
+    for (int i = 0; i < RackEngine::hotPluginCount; ++i)
+        hotButtons[(size_t) i].setBounds(64 + half + (i % 3) * (hotWidth + 10),
+            183 + (i / 3) * 83, hotWidth, 65);
+    tempoLabel.setBounds(42, juce::jmin(getHeight() - 196, 546), 190, 32);
+    tapTempo.setBounds(230, juce::jmin(getHeight() - 196, 546), 85, 33);
+    snapshotSelector.setBounds(40, 187, 190, 31);
+    snapshotSave.setBounds(244, 187, 185, 31);
+    snapshotRecall.setBounds(438, 187, 210, 31);
+    sessionNotesLabel.setBounds(40, 245, 420, 28);
+    sessionNotes.setBounds(40, 277, getWidth() - 80, juce::jmax(180, getHeight() - 490));
+    save.setBounds(getWidth() - 230, 135, 95, 30);
+    open.setBounds(getWidth() - 127, 135, 95, 30);
+    settingsAudioLabel.setBounds(40, 154, 320, 28);
+    audio.setBounds(40, 195, 175, 34);
+    plugins.setBounds(225, 195, 175, 34);
+    settingsControlLabel.setBounds(40, 276, 340, 28);
+    remoteSettings.setBounds(40, 316, 210, 35);
+    settingsSafetyLabel.setBounds(40, 402, 420, 28);
+    safeEditors.setBounds(40, 443, 260, 34);
+    diagnostics.setBounds(40, 494, 180, 35);
     const int actionsY = bottom - 53;
     const int usable = getWidth() - 32;
     const int gap = 7, buttonWidth = (usable - gap * 7) / 8;
-    for (int i = 0; i < RackEngine::macroCount; ++i)
+    for (int i = 0; i < 4; ++i)
         macroButtons[(size_t) i].setBounds(16 + i * (buttonWidth + gap), actionsY, buttonWidth, 34);
     for (int i = 0; i < RackEngine::muteGroupCount; ++i)
         groupButtons[(size_t) i].setBounds(16 + (i + 4) * (buttonWidth + gap), actionsY, buttonWidth, 34);
@@ -653,6 +796,7 @@ void MainComponent::updatePorts()
     refreshing = true;
     for (int c = 0; c < 2; ++c) { fill(inputs[(size_t) c], in); fill(outputs[(size_t) c], out); }
     refreshing = false;
+    patchPanel.refresh();
     refresh();
 }
 
@@ -714,6 +858,7 @@ void MainComponent::timerCallback()
                 search->list->setEnabled(true);
             }
         refresh();
+        updateActionButtons();
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Resultado Waves / WaveShell", report);
     }
     if (const int request = midiRemote.takeSelectedRack(); request >= 0 && request < engine.getActiveRackCount())
@@ -958,6 +1103,7 @@ void MainComponent::openDock(int slot)
             {
                 gsuite::log("DOCK editor exception: " + plugin->getName());
                 safeEditors.setToggleState(true, juce::dontSendNotification);
+                saveUiPreferences();
                 gsuite::editorMarker().deleteFile();
                 dockViewport.setViewedComponent(new juce::GenericAudioProcessorEditor(*plugin), true);
                 message(juce::String::fromUTF8("La interfaz del fabricante falló. Se abrieron los controles seguros."));
@@ -1070,7 +1216,20 @@ void MainComponent::updateActionButtons()
         return "Canal " + juce::String(action - (int) RackEngine::MacroAction::selectChannel1 + 1);
     };
     for (int i = 0; i < RackEngine::macroCount; ++i)
-        macroButtons[(size_t) i].setButtonText("F" + juce::String(i + 1) + "  " + actionName(engine.getMacroAction(i)));
+    {
+        const auto caption = juce::String(i + 1) + "  " + actionName(engine.getMacroAction(i));
+        showMacroButtons[(size_t) i].setButtonText(caption);
+        if (i < 4) macroButtons[(size_t) i].setButtonText("F" + caption);
+    }
+    const auto types = engine.knownPlugins.getTypes();
+    for (int i = 0; i < RackEngine::hotPluginCount; ++i)
+    {
+        juce::String name = "+ ASIGNAR PLUGIN";
+        for (const auto& type : types)
+            if (type.createIdentifierString() == engine.hotPlugins[(size_t) i])
+            { name = type.name; break; }
+        hotButtons[(size_t) i].setButtonText(juce::String(i + 1) + "  " + name);
+    }
     for (int group = 0; group < RackEngine::muteGroupCount; ++group)
     {
         auto& button = groupButtons[(size_t) group];
@@ -1102,12 +1261,105 @@ void MainComponent::showMacroMenu(int button)
     menu.addSubMenu("Plugins", slots);
     menu.addSubMenu("Canales", channels);
     juce::Component::SafePointer<MainComponent> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(macroButtons[(size_t) button]),
+    auto& anchor = page == Page::show ? showMacroButtons[(size_t) button]
+                  : macroButtons[(size_t) juce::jmin(3, button)];
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(anchor),
         [safe, button](int choice)
         {
             if (safe && choice > 0 && safe->engine.setMacroAction(button, choice - 1))
                 safe->updateActionButtons();
         });
+}
+
+void MainComponent::showHotPicker(int index)
+{
+    const auto types = engine.knownPlugins.getTypes();
+    juce::Component::SafePointer<MainComponent> safe(this);
+    auto picker = std::make_unique<GsuitePluginPicker>(types,
+        [safe, index](const juce::PluginDescription& desc)
+        {
+            if (!safe) return;
+            safe->engine.hotPlugins[(size_t) index] = desc.createIdentifierString();
+            safe->updateActionButtons();
+        },
+        [safe] { if (safe) safe->showPlugins(); },
+        [safe](juce::Component& anchor) { if (safe) safe->wavesMenu(anchor); });
+    auto* ptr = picker.get();
+    juce::CallOutBox::launchAsynchronously(std::move(picker), hotButtons[(size_t) index].getScreenBounds(), nullptr);
+    ptr->focusSearch();
+}
+
+void MainComponent::runHot(int index)
+{
+    if (engine.hotPlugins[(size_t) index].isEmpty()) { showHotPicker(index); return; }
+    for (const auto& desc : engine.knownPlugins.getTypes())
+        if (desc.createIdentifierString() == engine.hotPlugins[(size_t) index])
+        {
+            auto& rack = *engine.racks[(size_t) selected];
+            for (int slot = 0; slot < RackEngine::slotCount; ++slot)
+                if (!rack.slots[(size_t) slot].plugin)
+                {
+                    const auto error = engine.loadPlugin(selected, slot, desc);
+                    message(error);
+                    refresh();
+                    if (error.isEmpty()) { setOverview(true); openDock(slot); }
+                    return;
+                }
+            message("El canal no tiene espacios libres para otro plugin.");
+            return;
+        }
+    message("El plugin favorito ya no aparece en la lista. Escanéalo de nuevo o reasigna este botón.");
+}
+
+void MainComponent::saveUiPreferences()
+{
+    auto* data = new juce::DynamicObject();
+    data->setProperty("safeEditors", safeEditors.getToggleState());
+    if (!engine.dataFolder().getChildFile("ui-settings.json")
+            .replaceWithText(juce::JSON::toString(juce::var(data))))
+        message("No se pudo guardar la preferencia del Editor seguro.");
+}
+
+void MainComponent::refreshSnapshots()
+{
+    const int selectedSlot = juce::jmax(1, snapshotSelector.getSelectedId());
+    snapshotSelector.clear(juce::dontSendNotification);
+    auto folder = engine.dataFolder().getChildFile("Snapshots");
+    for (int i = 1; i <= 8; ++i)
+    {
+        auto file = folder.getChildFile("snapshot-" + juce::String(i) + ".gsrack");
+        snapshotSelector.addItem("Snapshot " + juce::String(i) +
+            (file.existsAsFile() ? "  /  guardado" : "  /  vacío"), i);
+    }
+    snapshotSelector.setSelectedId(selectedSlot, juce::dontSendNotification);
+}
+
+void MainComponent::saveSnapshot(bool recall)
+{
+    const int slot = snapshotSelector.getSelectedId();
+    if (slot < 1 || slot > 8) return;
+    auto folder = engine.dataFolder().getChildFile("Snapshots");
+    folder.createDirectory();
+    auto file = folder.getChildFile("snapshot-" + juce::String(slot) + ".gsrack");
+    if (recall && !file.existsAsFile())
+    {
+        message("Este snapshot todavía está vacío.");
+        return;
+    }
+    closeEditors();
+    const auto result = recall ? engine.loadSession(file) : engine.saveSession(file);
+    if (result.isNotEmpty()) { message(result); return; }
+    if (recall)
+    {
+        bank = 0; selected = 0;
+        updateRackCountControls(); rackList.selectRow(0);
+        sessionNotes.setText(engine.sessionNotes, juce::dontSendNotification);
+        tempoLabel.setText(juce::String(engine.playHead.bpm.load(), 1) + " BPM", juce::dontSendNotification);
+        updateActionButtons(); refresh();
+    }
+    refreshSnapshots();
+    notice = (recall ? "Snapshot recuperado" : "Snapshot guardado") +
+        juce::String(" en el espacio ") + juce::String(slot) + ". Audio silenciado; reactívalo cuando estés listo.";
 }
 
 void MainComponent::runMacro(int button)
@@ -1363,7 +1615,11 @@ void MainComponent::session(bool saving)
             safe->selected = juce::jmin(safe->selected, safe->engine.getActiveRackCount() - 1);
             safe->updateRackCountControls();
             safe->rackList.selectRow(safe->selected);
+            safe->sessionNotes.setText(safe->engine.sessionNotes, juce::dontSendNotification);
+            safe->tempoLabel.setText(juce::String(safe->engine.playHead.bpm.load(), 1) + " BPM",
+                                     juce::dontSendNotification);
             safe->updateActionButtons();
+            safe->patchPanel.refresh();
         }
         safe->refresh();
     });
@@ -1375,6 +1631,13 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (open.getButtonText() != juce::String::fromUTF8("Abrir sesión")
         || diagnostics.getButtonText() != juce::String::fromUTF8("Diagnóstico")
         || mode.getItemText(1) != juce::String::fromUTF8("Estéreo")) return 33;
+    setPage(Page::show);
+    if (!showMacroButtons[15].isVisible() || !hotButtons[11].isVisible()) return 50;
+    setPage(Page::patch);
+    if (!patchPanel.isVisible()) return 51;
+    setPage(Page::settings);
+    if (!diagnostics.isVisible() || !safeEditors.isVisible()) return 52;
+    setOverview(true);
     engine.setGroupMembership(0, 0, true);
     engine.setGroupMuted(0, true);
     if (!engine.isEffectivelyMuted(0) || engine.isEffectivelyMuted(1)) return 44;
@@ -1384,6 +1647,9 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     engine.racks[0]->mute = false;
     engine.setGroupMuted(0, true);
     if (!engine.setMacroAction(0, 6) || engine.setMacroAction(0, 999)) return 46;
+    engine.setMacroAction(15, 18);
+    engine.playHead.bpm = 95.0;
+    engine.sessionNotes = "Prueba de sesión";
     // This runs on the message thread and exercises a real VST3 wrapper, not a mock.
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> descriptions;
@@ -1428,6 +1694,8 @@ int MainComponent::runUiTest(const juce::File& pluginFile, const juce::File& scr
     if (!engine.isGroupMember(0, 0) || !engine.isGroupMuted(0)
         || !engine.isEffectivelyMuted(0) || engine.isEffectivelyMuted(1)
         || engine.getMacroAction(0) != 6) return 47;
+    if (engine.getMacroAction(15) != 18 || std::abs(engine.playHead.bpm.load() - 95.0) > 0.01
+        || engine.sessionNotes != "Prueba de sesión") return 53;
     runMacro(0);
     if (engine.isGroupMuted(0) || engine.isEffectivelyMuted(0)) return 48;
     selected = 0; refresh(); setOverview(true);

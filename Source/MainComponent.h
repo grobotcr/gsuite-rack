@@ -5,6 +5,7 @@
 #include "MixingStationRemote.h"
 #include "OverviewPluginHost.h"
 #include "RackFinish.h"
+#include "PatchPanel.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class MainComponent final : public juce::Component, private juce::Timer,
@@ -62,6 +63,9 @@ private:
     juce::String applyNetworkSettings(MixingStationRemote::Settings);
     void followNetworkChannel(int channel);
     Overview overview { *this };
+    enum class Page { overview, rack, patch, show, sessions, settings };
+    Page page = Page::overview;
+    PatchPanel patchPanel { engine };
     std::array<juce::Slider, 16> overviewGains, overviewInputGains;
     class DockBackground final : public juce::Component
     {
@@ -83,6 +87,8 @@ private:
     void updateOverviewGains();
     juce::ComboBox rackCountSelector;
     juce::TextButton overviewTab { "OVERVIEW" }, rackTab { "RACK" },
+        patchTab { "PATCH" }, showTab { "SHOW" }, sessionsTab { "SESIONES" },
+        settingsTab { "AJUSTES" },
         bankA { "CANALES 01-16" }, bankB { "CANALES 17-32" }, diagnostics { juce::String::fromUTF8("Diagnóstico") },
         remoteSettings { "Ajustes / Red" };
     juce::ToggleButton safeEditors { "Editor seguro" };
@@ -99,7 +105,18 @@ private:
     juce::Label cpuLabel;
     juce::Label latencySummary;
     std::array<ActionButton, RackEngine::macroCount> macroButtons;
+    std::array<ActionButton, RackEngine::macroCount> showMacroButtons;
+    std::array<ActionButton, RackEngine::hotPluginCount> hotButtons;
     std::array<ActionButton, RackEngine::muteGroupCount> groupButtons;
+    juce::TextButton tapTempo { "TAP" }, snapshotSave { "GUARDAR SNAPSHOT" },
+        snapshotRecall { "RECUPERAR SNAPSHOT" };
+    juce::ComboBox snapshotSelector;
+    juce::Label tempoLabel, settingsAudioLabel, settingsControlLabel, settingsSafetyLabel,
+        showKeysLabel, showHotLabel, sessionNotesLabel;
+    juce::TextEditor sessionNotes;
+    juce::int64 lastTapMs = 0;
+    std::array<juce::int64, 4> taps {};
+    int tapCount = 0;
    #if JUCE_WINDOWS
     juce::uint64 lastIdleTime = 0, lastTotalTime = 0;
    #elif JUCE_MAC
@@ -141,6 +158,12 @@ private:
     void runMacro(int button);
     void showGroupMenu(int group);
     void updateActionButtons();
+    void setPage(Page);
+    void showHotPicker(int);
+    void runHot(int);
+    void saveSnapshot(bool recall);
+    void refreshSnapshots();
+    void saveUiPreferences();
     void showRemoteSettings();
     void openEditor(int slot, bool forceGeneric = false);
     void setOverview(bool);

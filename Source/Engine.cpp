@@ -413,10 +413,14 @@ juce::String RackEngine::saveSession(const juce::File& file)
     const juce::ScopedLock guard(lock);
     juce::XmlElement root("GSUITE_SESSION"); root.setAttribute("version", 1);
     root.setAttribute("activeRacks", activeRackCount.load());
+    root.setAttribute("bpm", playHead.bpm.load());
+    root.setAttribute("notes", sessionNotes);
     for (int group = 0; group < muteGroupCount; ++group)
         root.setAttribute("groupMuted" + juce::String(group), mutedGroups[(size_t) group].load());
     for (int button = 0; button < macroCount; ++button)
         root.setAttribute("macro" + juce::String(button), macroActions[(size_t) button].load());
+    for (int i = 0; i < hotPluginCount; ++i)
+        root.setAttribute("hotPlugin" + juce::String(i), hotPlugins[(size_t) i]);
     // Device configuration and armed state are intentionally not part of a session.
     for (auto& p : racks)
     {
@@ -461,6 +465,17 @@ juce::String RackEngine::loadSession(const juce::File& file)
     const int savedCount = root->getIntAttribute("activeRacks", rackCount);
     if (savedCount != 8 && savedCount != 16 && savedCount != 24 && savedCount != 32)
         return juce::String::fromUTF8("Cantidad de canales de la sesión no válida.");
+    const double savedBpm = root->getDoubleAttribute("bpm", 120.0);
+    if (!std::isfinite(savedBpm) || savedBpm < 20.0 || savedBpm > 300.0)
+        return "Tempo de sesión fuera de rango.";
+    const auto savedNotes = root->getStringAttribute("notes");
+    if (savedNotes.length() > 16384) return "Notas de sesión demasiado largas.";
+    std::array<juce::String, hotPluginCount> stagedHot {};
+    for (int i = 0; i < hotPluginCount; ++i)
+    {
+        stagedHot[(size_t) i] = root->getStringAttribute("hotPlugin" + juce::String(i));
+        if (stagedHot[(size_t) i].length() > 1024) return "Identificador de plugin favorito demasiado largo.";
+    }
     std::array<bool, muteGroupCount> stagedGroups {};
     std::array<int, macroCount> stagedMacros {};
     for (int group = 0; group < muteGroupCount; ++group)
@@ -532,6 +547,9 @@ juce::String RackEngine::loadSession(const juce::File& file)
     }
     racks.swap(staged);
     activeRackCount = savedCount;
+    playHead.bpm = savedBpm;
+    sessionNotes = savedNotes;
+    hotPlugins = std::move(stagedHot);
     for (int group = 0; group < muteGroupCount; ++group)
         mutedGroups[(size_t) group] = stagedGroups[(size_t) group];
     for (int button = 0; button < macroCount; ++button)

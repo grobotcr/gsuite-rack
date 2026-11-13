@@ -9,7 +9,7 @@ class RackEngine final : public juce::AudioIODeviceCallback, private juce::Chang
 {
 public:
     static constexpr int rackCount = 32, slotCount = 8;
-    static constexpr int muteGroupCount = 4, macroCount = 4;
+    static constexpr int muteGroupCount = 4, macroCount = 16, hotPluginCount = 12;
     // IDs are saved in sessions; keep the numeric values stable.
     enum class MacroAction : int
     {
@@ -45,13 +45,14 @@ public:
         juce::Optional<PositionInfo> getPosition() const override
         {
             PositionInfo p;
-            p.setBpm(120.0); p.setTimeSignature(TimeSignature { 4, 4 });
+            p.setBpm(bpm.load()); p.setTimeSignature(TimeSignature { 4, 4 });
             p.setTimeInSamples(samples.load()); p.setTimeInSeconds(samples.load() / rate.load());
-            p.setPpqPosition(samples.load() / rate.load() * 2.0);
+            p.setPpqPosition(samples.load() / rate.load() * bpm.load() / 60.0);
             p.setIsPlaying(playing.load()); p.setIsRecording(false); return p;
         }
         std::atomic<juce::int64> samples { 0 };
         std::atomic<double> rate { 48000.0 };
+        std::atomic<double> bpm { 120.0 };
         std::atomic<bool> playing { false };
     };
     RackEngine();
@@ -103,6 +104,8 @@ public:
     std::atomic<bool> outputClipped { false };
     std::array<std::atomic<bool>, muteGroupCount> mutedGroups {};
     std::array<std::atomic<int>, macroCount> macroActions {};
+    std::array<juce::String, hotPluginCount> hotPlugins {};
+    juce::String sessionNotes;
     mutable juce::CriticalSection lock;
 
 private:
