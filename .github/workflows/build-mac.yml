@@ -1,12 +1,6 @@
 name: G-RACK - macOS Universal
-# Revisión visual del nuevo panel lateral de Overview.
 on:
   workflow_dispatch:
-  push:
-    branches: [work/mac-overview-parity]
-    paths:
-      - Source/**
-      - .github/workflows/build-mac.yml
 permissions:
   contents: read
 jobs:
@@ -37,11 +31,5 @@ jobs:
         with:
           name: G-RACK-Mac-Universal-Prueba
           path: dist/G-RACK-Mac-Universal-Prueba.zip
-          if-no-files-found: error
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
-          name: G-RACK-Mac-Interfaz
-          path: build-mac/G-RACK-*.png
           if-no-files-found: error
           retention-days: 30
