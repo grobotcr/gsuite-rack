@@ -662,13 +662,13 @@ void MainComponent::resized()
     settingsSafetyLabel.setBounds(40, 402, 420, 28);
     safeEditors.setBounds(40, 443, 260, 34);
     diagnostics.setBounds(40, 494, 180, 35);
-    const int keyWidth = (sidebarWidth - 36) / 2;
+    const int sidebarKeyWidth = (sidebarWidth - 36) / 2;
     for (int i = 0; i < RackEngine::macroCount; ++i)
-        macroButtons[(size_t) i].setBounds(sidebarX + 12 + (i % 2) * (keyWidth + 12),
-            163 + (i / 2) * 46, keyWidth, 40);
+        macroButtons[(size_t) i].setBounds(sidebarX + 12 + (i % 2) * (sidebarKeyWidth + 12),
+            163 + (i / 2) * 46, sidebarKeyWidth, 40);
     for (int i = 0; i < RackEngine::muteGroupCount; ++i)
-        groupButtons[(size_t) i].setBounds(sidebarX + 12 + (i % 2) * (keyWidth + 12),
-            590 + (i / 2) * 46, keyWidth, 40);
+        groupButtons[(size_t) i].setBounds(sidebarX + 12 + (i % 2) * (sidebarKeyWidth + 12),
+            590 + (i / 2) * 46, sidebarKeyWidth, 40);
     status.setBounds(16, bottom, getWidth() - 415, 49);
     live.setBounds(right - 370, bottom + 6, 175, 39);
     stop.setBounds(right - 185, bottom + 6, 185, 39);
