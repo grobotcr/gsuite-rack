@@ -5,6 +5,8 @@ La interfaz tiene Overview, Rack, Patch, Show, Sesiones y Ajustes. Overview
 muestra hasta 16 canales por banco; puedes elegir 8, 16, 24 o 32 canales.
 Patch reúne las entradas y salidas; Show muestra 16 teclas asignables y 12
 plugins favoritos. Sesiones incluye notas y ocho espacios para snapshots.
+En Overview, las 16 teclas y los cuatro grupos MUTE están en el panel derecho.
+Clic derecho en una tecla para asignarla o en un grupo para elegir sus canales.
 
 ## Abrir plugins
 Editor seguro está en Ajustes y arranca apagado. PARAM siempre abre controles

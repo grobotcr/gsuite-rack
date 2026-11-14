@@ -1,4 +1,5 @@
 name: G-RACK - macOS Universal
+# Revisión visual del nuevo panel lateral de Overview.
 on:
   workflow_dispatch:
   push:

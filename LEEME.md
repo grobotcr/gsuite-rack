@@ -14,7 +14,8 @@ compilada**. No ha sido ejecutado ni probado con hardware de audio en macOS.
 - Selección independiente de entradas y salidas físicas por rack.
 - En Overview: bancos de hasta 16 canales, búsqueda de VST3 agrupados por función,
   editor de plugin en panel lateral, rutas L/R, controles separados de entrada
-  y salida y medidores de señal para ambas etapas.
+  y salida y medidores de señal para ambas etapas. Un panel a la derecha muestra
+  las 16 teclas asignables y cuatro grupos MUTE; clic derecho cambia su asignación.
 - Páginas separadas de Rack, Patch, Show, Sesiones y Ajustes. Patch reúne el
   ruteo de todos los canales. Show incluye 16 teclas asignables, 12 accesos a
   plugins favoritos y tempo BPM/TAP. Sesiones incluye notas y ocho snapshots
