@@ -1,5 +1,6 @@
 #include "PluginScanner.h"
 #include "Diagnostics.h"
+#include "WaveShellScan.h"
 
 namespace
 {
@@ -16,6 +17,18 @@ bool IsolatedPluginScanner::findPluginTypesFor(juce::AudioPluginFormat& format,
 {
     if (format.getName() != "VST3" || shouldExit()) return false;
     gsuite::log("SCAN begin: " + path);
+    // A large Waves shell makes JUCE instantiate every class, which can take many
+    // minutes. When REAPER has already verified the shell, use its class list.
+    if (juce::File(path).getFileName().startsWithIgnoreCase("WaveShell"))
+    {
+        const auto cached = WaveShellScan::descriptionsFromReaper(juce::File(path));
+        if (cached.size() >= 50)
+        {
+            for (const auto& desc : cached) results.add(new juce::PluginDescription(desc));
+            gsuite::log("SCAN found " + juce::String((int) cached.size()) + " from REAPER cache: " + path);
+            return true;
+        }
+    }
     ScanFiles files;
     juce::XmlElement request("GSUITE_SCAN");
     request.setAttribute("path", path);

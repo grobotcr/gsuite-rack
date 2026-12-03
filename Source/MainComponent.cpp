@@ -1237,8 +1237,8 @@ void MainComponent::showPlugins()
     auto* list = new juce::PluginListComponent(engine.formats, engine.knownPlugins,
         engine.dataFolder().getChildFile("scan-dead-man.txt"), nullptr, false);
     gsuite::log("SCAN panel opened. Use Common Files/VST3 for WaveShell.");
-    // The host thread coordinates one worker process per candidate.
-    list->setNumberOfThreadsForScanning(1);
+    // Each candidate is inspected in its own worker process, so several can run at once.
+    list->setNumberOfThreadsForScanning(juce::jlimit(1, 4, juce::SystemStats::getNumCpus() - 1));
     list->setOptionsButtonText("Opciones / Buscar VST3"); list->setSize(830, 520);
     juce::DialogWindow::LaunchOptions options;
     options.dialogTitle = "Plugins VST3 - escanea con el audio silenciado";
