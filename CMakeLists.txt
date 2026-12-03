@@ -33,6 +33,10 @@ juce_add_gui_app(GSuiteRack PRODUCT_NAME "GSUITE RACK"
   MICROPHONE_PERMISSION_ENABLED TRUE
   MICROPHONE_PERMISSION_TEXT "GSUITE RACK necesita recibir audio de tu consola o interfaz."
   HARDENED_RUNTIME_ENABLED FALSE)
+juce_add_binary_data(GSuiteAssets SOURCES
+  "${CMAKE_CURRENT_SOURCE_DIR}/Assets/GSuiteRack.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Assets/RobotoCondensed-Regular.ttf"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Assets/RobotoCondensed-Bold.ttf")
 target_sources(GSuiteRack PRIVATE Source/Main.cpp Source/Engine.cpp Source/MainComponent.cpp
   Source/PluginScanner.cpp)
 target_compile_definitions(GSuiteRack PRIVATE
@@ -50,7 +54,7 @@ if(WIN32)
     endif()
   endif()
 endif()
-target_link_libraries(GSuiteRack PRIVATE juce::juce_audio_utils juce::juce_gui_extra
+target_link_libraries(GSuiteRack PRIVATE GSuiteAssets juce::juce_audio_utils juce::juce_gui_extra
   juce::juce_recommended_config_flags)
 
 option(GSUITE_TEST_VST3 "Build an internal VST3 for UI regression tests" OFF)

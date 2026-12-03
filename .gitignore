@@ -1,0 +1,4 @@
+Assets/*.png
+Assets/*.ttf
+build-*/
+dist/

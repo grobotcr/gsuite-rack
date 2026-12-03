@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - Source/**
+      - Assets/**
       - tests/**
       - CMakeLists.txt
       - Compilar-Windows.ps1
